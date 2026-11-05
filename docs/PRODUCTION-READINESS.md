@@ -15,7 +15,7 @@
 
 ## Open gates
 
-Local GS1-128 and native record/photo changes passed 188 server tests, Android unit/lint/build gates, and disposable native Echo/record-photo/process-photo acceptance. They remain uncommitted and undeployed. Synthetic GS1 renderer/decoder evidence does not close physical print/rescan acceptance or the signed-build deployment gates below.
+Local GS1-128 and native record/photo changes passed 188 server tests, Android unit/lint/build gates, and disposable native Echo/record-photo/process-photo acceptance. The server changes are merged and published as the Forge source prerelease `echo-gs1-source-20261104`; Android changes remain local. Neither is deployed to the maintained demo. Synthetic GS1 renderer/decoder evidence does not close physical print/rescan acceptance or the signed-build deployment gates below.
 
 | Gate | What is still required |
 | --- | --- |
