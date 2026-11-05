@@ -78,24 +78,104 @@ class MobileScannersTest
    /***************************************************************************
     ** Each test receives an isolated database using the shipped schema.
     ***************************************************************************/
+   /***************************************************************************
+    ** PostgreSQL 17 variant (opt-in with -Dmobile.pg=true): one fresh database per test in a
+    ** Testcontainers PostgreSQL; the schema is the shipped PostgreSQL file.
+    ***************************************************************************/
+   private static org.testcontainers.containers.PostgreSQLContainer<?> postgres;
+   private String dbUser = "sa";
+   private String dbPassword = "";
+   private String schemaResource = "/db/mobile-scanners-h2.sql";
+   private boolean pg;
+
+   /***************************************************************************
+    ** QQQ quotes every identifier it issues, so direct SQL against the PostgreSQL schema
+    ** must quote the camelCase names too (string literals are left alone).
+    ***************************************************************************/
+   private String q(String statement)
+   {
+      if(!pg)
+      {
+         return (statement);
+      }
+      java.util.regex.Matcher literals = java.util.regex.Pattern.compile("('(?:[^']|'')*')|\\b([a-z]+(?:[A-Z][A-Za-z0-9]*)+)\\b").matcher(statement);
+      StringBuilder result = new StringBuilder();
+      while(literals.find())
+      {
+         literals.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(literals.group(1) != null ? literals.group(1) : "\"" + literals.group(2) + "\""));
+      }
+      literals.appendTail(result);
+      return (result.toString());
+   }
+
+   /***************************************************************************
+    ** Choose H2 or the PostgreSQL container for this test.
+    ***************************************************************************/
+   private void selectDatabase() throws Exception
+   {
+      pg = "true".equals(System.getProperty("mobile.pg"));
+      if(!pg)
+      {
+         jdbcUrl = "jdbc:h2:mem:mobile_" + UUID.randomUUID().toString().replace("-", "") + ";DATABASE_TO_UPPER=FALSE;DB_CLOSE_DELAY=-1";
+         return;
+      }
+      synchronized(MobileScannersTest.class)
+      {
+         if(postgres == null)
+         {
+            postgres = new org.testcontainers.containers.PostgreSQLContainer<>("postgres:17-alpine");
+            postgres.start();
+         }
+      }
+      String database = "mobile_" + UUID.randomUUID().toString().replace("-", "");
+      try(Connection admin = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()))
+      {
+         admin.createStatement().execute("CREATE DATABASE " + database);
+      }
+      jdbcUrl = postgres.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+      dbUser = postgres.getUsername();
+      dbPassword = postgres.getPassword();
+      schemaResource = "/db/mobile-scanners-postgres.sql";
+   }
+
+   /***************************************************************************
+    ** The backend metadata for the selected database.
+    ***************************************************************************/
+   private com.kingsrook.qqq.backend.core.model.metadata.QBackendMetaData backendMetaData()
+   {
+      if(!pg)
+      {
+         return (new RDBMSBackendMetaData().withName("db").withVendor("h2").withJdbcUrl(jdbcUrl).withUsername("sa"));
+      }
+      var backend = new com.kingsrook.qqq.backend.module.postgres.model.metadata.PostgreSQLBackendMetaData();
+      backend.setName("db");
+      backend.setJdbcUrl(jdbcUrl);
+      backend.setUsername(dbUser);
+      backend.setPassword(dbPassword);
+      return (backend);
+   }
+
+   /***************************************************************************
+    ** Each test receives an isolated database using the shipped schema.
+    ***************************************************************************/
    @BeforeEach
    void setup() throws Exception
    {
       com.kingsrook.qqq.backend.module.rdbms.jdbc.ConnectionManager.resetConnectionProviders();
-      jdbcUrl = "jdbc:h2:mem:mobile_" + UUID.randomUUID().toString().replace("-", "") + ";DATABASE_TO_UPPER=FALSE;DB_CLOSE_DELAY=-1";
+      selectDatabase();
       instance = new QInstance();
       instance.setEnforcePermissionsInCoreActions(true);
       instance.registerAuthenticationProvider(AuthScope.instanceDefault(), new QAuthenticationMetaData().withName("test").withType(QAuthenticationType.MOCK));
-      instance.addBackend(new RDBMSBackendMetaData().withName("db").withVendor("h2").withJdbcUrl(jdbcUrl).withUsername("sa"));
+      instance.addBackend(backendMetaData());
       new MobileScannersQBitProducer().withConfig(new MobileScannersQBitConfig().withBackendName("db")).produce(instance, "mobile");
       for(var table : instance.getTables().values())
       {
          table.setBackendDetails(new RDBMSTableBackendDetails().withTableName(table.getName()));
       }
       new QInstanceValidator().validate(instance);
-      try(Connection connection = DriverManager.getConnection(jdbcUrl, "sa", ""))
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword))
       {
-         String schema = new String(getClass().getResourceAsStream("/db/mobile-scanners-h2.sql").readAllBytes(), StandardCharsets.UTF_8);
+         String schema = new String(getClass().getResourceAsStream(schemaResource).readAllBytes(), StandardCharsets.UTF_8);
          for(String statement : schema.split(";"))
          {
             if(!statement.isBlank())
@@ -426,9 +506,9 @@ class MobileScannersTest
       assertThrows(QException.class, () -> MobileService.capture(input));
       input.put("eventId", UUID.randomUUID().toString());
       assertNotEquals(first.getValueString("id"), MobileService.capture(input).getValueString("id"));
-      try(Connection connection = DriverManager.getConnection(jdbcUrl, "sa", ""))
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword))
       {
-         var result = connection.createStatement().executeQuery("SELECT COUNT(*) FROM mobileScan");
+         var result = connection.createStatement().executeQuery(q("SELECT COUNT(*) FROM mobileScan"));
          assertTrue(result.next());
          assertEquals(2, result.getInt(1));
       }
@@ -473,8 +553,8 @@ class MobileScannersTest
       QRecord saved = MobileService.capture(input);
       assertEquals("UNKNOWN", saved.getValueString("symbology"));
       assertEquals("UNKNOWN", saved.getValueString("scanSource"));
-      try(Connection connection = DriverManager.getConnection(jdbcUrl, "sa", "");
-         var statement = connection.prepareStatement("UPDATE mobileScan SET symbology = NULL, scanSource = NULL WHERE id = ?"))
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword);
+         var statement = connection.prepareStatement(q("UPDATE mobileScan SET symbology = NULL, scanSource = NULL WHERE id = ?")))
       {
          statement.setString(1, saved.getValueString("id"));
          assertEquals(1, statement.executeUpdate());
@@ -664,8 +744,8 @@ class MobileScannersTest
     ***************************************************************************/
    private int scanRows() throws Exception
    {
-      try(Connection connection = DriverManager.getConnection(jdbcUrl, "sa", "");
-         var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT COUNT(*) FROM mobileScan"))
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword);
+         var statement = connection.createStatement(); var rows = statement.executeQuery(q("SELECT COUNT(*) FROM mobileScan")))
       {
          assertTrue(rows.next());
          return rows.getInt(1);
@@ -687,8 +767,8 @@ class MobileScannersTest
       input.addValue("symbology", "QR_CODE");
       assertTrue(assertThrows(QException.class, () -> MobileScannerActions.capture(input)).getMessage().contains("Restart the scanner process"));
       assertThrows(QException.class, () -> MobileScannerActions.capture(input));
-      try(Connection connection = DriverManager.getConnection(jdbcUrl, "sa", "");
-         var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT COUNT(*) FROM mobileScan"))
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword);
+         var statement = connection.createStatement(); var rows = statement.executeQuery(q("SELECT COUNT(*) FROM mobileScan")))
       {
          assertTrue(rows.next());
          assertEquals(0, rows.getInt(1));
@@ -811,9 +891,9 @@ class MobileScannersTest
       {
          assertEquals(savedId, future.get());
       }
-      try(Connection connection = DriverManager.getConnection(jdbcUrl, "sa", ""))
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword))
       {
-         var result = connection.createStatement().executeQuery("SELECT COUNT(*) FROM mobileScan");
+         var result = connection.createStatement().executeQuery(q("SELECT COUNT(*) FROM mobileScan"));
          assertTrue(result.next());
          assertEquals(1, result.getInt(1));
       }
@@ -850,9 +930,9 @@ class MobileScannersTest
    void interruptedEnrollmentRequiresNewInstallationIdentity() throws Exception
    {
       String id = UUID.randomUUID().toString();
-      try(Connection connection = DriverManager.getConnection(jdbcUrl, "sa", ""))
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword))
       {
-         var statement = connection.prepareStatement("INSERT INTO mobileDeviceCredential(id, tokenHash) VALUES (?, ?)");
+         var statement = connection.prepareStatement(q("INSERT INTO mobileDeviceCredential(id, tokenHash) VALUES (?, ?)"));
          statement.setString(1, id);
          statement.setString(2, "0".repeat(64));
          statement.executeUpdate();
@@ -1066,9 +1146,9 @@ class MobileScannersTest
     ***************************************************************************/
    private String deviceStatus(String id) throws Exception
    {
-      try(Connection connection = DriverManager.getConnection(jdbcUrl, "sa", ""))
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword))
       {
-         var statement = connection.prepareStatement("SELECT status FROM mobileDevice WHERE id = ?");
+         var statement = connection.prepareStatement(q("SELECT status FROM mobileDevice WHERE id = ?"));
          statement.setString(1, id);
          var rows = statement.executeQuery();
          assertTrue(rows.next());
@@ -1280,9 +1360,9 @@ class MobileScannersTest
       var selected = new QueryInput().withTableName(MobileScannersQBitProducer.DEVICE)
          .withFieldNamesToInclude(java.util.Set.of("id", "online"));
       assertEquals(true, new QueryAction().execute(selected).getRecords().getFirst().getValueBoolean("online"));
-      try(Connection connection = DriverManager.getConnection(jdbcUrl, "sa", ""))
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword))
       {
-         connection.createStatement().executeUpdate("UPDATE mobileDevice SET lastSeenAt = TIMESTAMP WITH TIME ZONE '2000-01-01 00:00:00+00:00'");
+         connection.createStatement().executeUpdate(q("UPDATE mobileDevice SET lastSeenAt = TIMESTAMP WITH TIME ZONE '2000-01-01 00:00:00+00:00'"));
       }
       QContext.init(instance, admin);
       var query = new QueryInput().withTableName(MobileScannersQBitProducer.DEVICE)
@@ -1336,12 +1416,13 @@ class MobileScannersTest
    @Test
    void migrationRemovesOnlyOrphanedCredentials() throws Exception
    {
+      org.junit.jupiter.api.Assumptions.assumeFalse(pg, "H2 upgrade-history migration; the PostgreSQL schema is a fresh install only");
       Map<String, Object> valid = enroll();
       String orphan = UUID.randomUUID().toString();
       MobileService.insert(MobileScannersQBitProducer.CREDENTIAL, new QRecord().withValue("id", orphan).withValue("tokenHash", MobileService.hash("never-returned")));
-      try(Connection connection = DriverManager.getConnection(jdbcUrl, "sa", ""))
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword))
       {
-         String schema = new String(getClass().getResourceAsStream("/db/mobile-scanners-h2.sql").readAllBytes(), StandardCharsets.UTF_8);
+         String schema = new String(getClass().getResourceAsStream(schemaResource).readAllBytes(), StandardCharsets.UTF_8);
          for(String statement : schema.split(";"))
          {
             if(!statement.isBlank())
@@ -1363,17 +1444,18 @@ class MobileScannersTest
    @Test
    void generatedNamesAndMigrationSurvivePrefixCollisions() throws Exception
    {
+      org.junit.jupiter.api.Assumptions.assumeFalse(pg, "H2 upgrade-history migration; the PostgreSQL schema is a fresh install only");
       String firstId = "12345678-1234-4234-8234-123400000001";
       String secondId = "12345678-1234-4234-8234-123400000002";
       Map<String, Object> first = MobileService.enroll(Map.of("installationId", firstId));
       Map<String, Object> second = MobileService.enroll(Map.of("installationId", secondId));
       assertNotEquals(first.get("shortName"), second.get("shortName"));
       Map<String, Object> custom = MobileService.enroll(Map.of("installationId", UUID.randomUUID().toString(), "shortName", "scanner-1"));
-      try(Connection connection = DriverManager.getConnection(jdbcUrl, "sa", ""); var sql = connection.createStatement())
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword); var sql = connection.createStatement())
       {
-         sql.execute("DROP INDEX mobileDevice_shortName");
-         sql.execute("UPDATE mobileDevice SET shortName = 'scanner-123456781234423482341234' WHERE id IN ('" + firstId + "', '" + secondId + "')");
-         String schema = new String(getClass().getResourceAsStream("/db/mobile-scanners-h2.sql").readAllBytes(), StandardCharsets.UTF_8);
+         sql.execute(q("DROP INDEX mobileDevice_shortName"));
+         sql.execute(q("UPDATE mobileDevice SET shortName = 'scanner-123456781234423482341234' WHERE id IN ('") + firstId + "', '" + secondId + "')");
+         String schema = new String(getClass().getResourceAsStream(schemaResource).readAllBytes(), StandardCharsets.UTF_8);
          for(int pass = 0; pass < 2; pass++)
          {
             for(String statement : schema.split(";"))
@@ -1400,6 +1482,7 @@ class MobileScannersTest
    @Test
    void timestampRoundTripsOutsideUtcAndPresenceExpires() throws Exception
    {
+      org.junit.jupiter.api.Assumptions.assumeFalse(pg, "changes the JVM default zone; a PostgreSQL deployment must run a UTC JVM (the owner PostgreSQL qualifiers require it) and the host refuses to start otherwise");
       java.util.TimeZone previous = java.util.TimeZone.getDefault();
       try
       {
@@ -1413,9 +1496,9 @@ class MobileScannersTest
          QRecord record = MobileService.get(MobileScannersQBitProducer.DEVICE, device);
          assertEquals(captured, record.getValueInstant("locationCapturedAt"));
          assertTrue(java.time.Duration.between(record.getValueInstant("lastSeenAt"), java.time.Instant.now()).abs().getSeconds() < 2);
-         try(Connection connection = DriverManager.getConnection(jdbcUrl, "sa", ""))
+         try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword))
          {
-            connection.createStatement().executeUpdate("UPDATE mobileDevice SET lastSeenAt = TIMESTAMP '2000-01-01 00:00:00'");
+            connection.createStatement().executeUpdate(q("UPDATE mobileDevice SET lastSeenAt = TIMESTAMP '2000-01-01 00:00:00'"));
          }
          assertEquals(false, MobileService.get(MobileScannersQBitProducer.DEVICE, device).getValueBoolean("online"));
       }
