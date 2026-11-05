@@ -1,6 +1,6 @@
 # TODO
 
-Open work only, as of **2026-11-05** (base `a9eae04`). Present status is in [session state](SESSION-STATE.md); release gates are in [production readiness](PRODUCTION-READINESS.md). The earlier ledger, including every completed item, is archived in [history](history/TODO-through-2026-11-04.md).
+Open work only, as of **2026-11-05**. Present status is in [session state](SESSION-STATE.md); release gates are in [production readiness](PRODUCTION-READINESS.md). The earlier ledger, including every completed item, is archived in [history](history/TODO-through-2026-11-04.md).
 
 ## Needs an owner outside this repository
 
@@ -11,8 +11,7 @@ Note: redesign of the shared CI pipeline is outside this scanner/local Echo scop
 
 ## This repository
 
-- [ ] GS1-128 duplication source is committed (`EchoGs1`, `echo-h2.sql`). Still open: composed demo verification on the final revision, GS1 template setup and **physical print/rescan** of the requested label profile.
-- [ ] Native permitted-table browsing, record details and camera/gallery attachment are Android-host work; no browsing source or test fixtures are in this checkout. Remaining: permission/lifecycle and native E2E coverage in the Android repository.
+- [ ] Qualify GS1 template/media setup and **physical print/rescan** of the requested label profile. Software duplication, native acceptance and maintained-demo adoption are complete.
 - [ ] Exercise the [operations](OPERATIONS.md) backup/restore procedure on the selected deployment (not yet executed), and decide retention.
 - [ ] Optionally correct the generic 409 text in `MobileJsonSpec` (screen upload is a stale-frame conflict) with a patch version bump and regenerated contract; deferred.
 - [ ] Complete the authorized readiness work in [the active plan](GS1-RECORD-PHOTOS-PLAN.md), retaining explicit external/hardware gates.

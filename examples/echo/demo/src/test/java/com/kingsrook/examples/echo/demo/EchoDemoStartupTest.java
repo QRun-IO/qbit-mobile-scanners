@@ -6,6 +6,10 @@
 package com.kingsrook.examples.echo.demo;
 
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -14,17 +18,25 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.sql.DriverManager;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.HexFormat;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import com.kingsrook.qbits.documentgeneration.GenerationPorts;
+import com.kingsrook.qbits.recordfiles.files.IntakeRequest;
+import com.kingsrook.qbits.recordfiles.files.RetainedFileService;
+import com.kingsrook.qbits.recordfiles.review.FileReviewService;
+import com.kingsrook.qqq.backend.core.context.QContext;
 import com.kingsrook.qqq.backend.core.exceptions.QException;
 import com.kingsrook.qqq.backend.core.model.metadata.QInstance;
 import com.kingsrook.qqq.backend.core.model.session.QSession;
 import com.kingsrook.qqq.backend.core.model.session.QUser;
+import com.kingsrook.qqq.backend.core.modules.authentication.implementations.TableBasedAuthenticationModule;
 import com.kingsrook.qqq.middleware.javalin.specs.extensions.MiddlewareSpecExtensionsMetaData;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,7 +65,8 @@ class EchoDemoStartupTest
    @TempDir
    Path root;
 
-   private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+   private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
+      .cookieHandler(new java.net.CookieManager(null, java.net.CookiePolicy.ACCEPT_ALL)).build();
 
 
 
@@ -151,6 +164,7 @@ class EchoDemoStartupTest
          demo.start(port);
 
          QInstance instance = demo.defineQInstance();
+         seedPreviewPhotos(instance, ADMIN_PASSWORD);
          assertNotNull(instance.getApp("echo"));
          assertNotNull(instance.getProcess("echoPrint"));
          assertNotNull(instance.getTable("echoScan"));
@@ -171,6 +185,19 @@ class EchoDemoStartupTest
          assertTrue(version.body().contains("protocolVersion"));
          assertNotEquals(200, send(port, "/qqq/v1/metaData", null, null).statusCode());
          assertEquals(200, login(port, "scanner", SCANNER_PASSWORD).statusCode());
+         HttpResponse<String> metadata = send(port, "/qqq/v1/metaData/table/testOrder", null, null);
+         assertEquals(200, metadata.statusCode());
+         assertTrue(metadata.body().contains("Order overview") && metadata.body().contains("associatedTableName"));
+         HttpResponse<String> page = send(port, "/qqq/v1/table/testOrder/query", null,
+            "{\"filter\":{\"skip\":25,\"limit\":25,\"orderBys\":[{\"fieldName\":\"id\",\"isAscending\":true}]}}");
+         assertEquals(200, page.statusCode());
+         assertTrue(page.body().contains("TEST-000026"));
+         assertFalse(page.body().contains("TEST-000001"));
+         HttpResponse<String> children = send(port, "/qqq/v1/table/testOrderItem/query", null,
+            "{\"filter\":{\"limit\":10,\"criteria\":[{\"fieldName\":\"orderId\",\"operator\":\"EQUALS\",\"values\":[26]}]}}");
+         assertEquals(200, children.statusCode());
+         assertTrue(children.body().contains("ITEM-000301"));
+         assertFalse(children.body().contains("ITEM-000001"));
          assertNotEquals(200, login(port, "scanner", "not-the-password-1").statusCode());
 
          assertEquals(0, renderer.calls.get());
@@ -199,6 +226,64 @@ class EchoDemoStartupTest
    {
       String basic = Base64.getEncoder().encodeToString((user + ":" + password).getBytes(StandardCharsets.UTF_8));
       return send(port, "/qqq/v1/manageSession", "Basic " + basic, "{}");
+   }
+
+
+
+   /***************************************************************************
+    ** Disposable real-server fixture for native record browsing acceptance.
+    ** Requires a fresh temporary directory; never accepts a database to adopt.
+    ***************************************************************************/
+   public static void main(String[] args) throws Exception
+   {
+      if(!"rich-records-e2e".equals(System.getenv("ECHO_FIXTURE_TYPE")))
+      {
+         throw new IllegalArgumentException("An isolated record fixture is required.");
+      }
+      int port = Integer.parseInt(args[0]);
+      if(port < 1024 || PROTECTED.contains(port))
+      {
+         throw new IllegalArgumentException("Protected runtime port.");
+      }
+      System.setProperty("qqq.logger.logSessionId.disabled", "true");
+      Path directory = Files.createTempDirectory("qqq-rich-records-");
+      EchoDemoSettings settings = new EchoDemoSettings(directory, port, "rich-records-test", TOKEN, false, null, null);
+      EchoDemo demo = new EchoDemo(settings, new RefusingRenderer());
+      Runtime.getRuntime().addShutdownHook(new Thread(demo::close));
+      demo.initializeDatabase(System.getenv("ECHO_FIXTURE_SCANNER_PASSWORD"), System.getenv("ECHO_FIXTURE_ADMIN_PASSWORD"));
+      seedPreviewPhotos(demo.defineQInstance(), System.getenv("ECHO_FIXTURE_ADMIN_PASSWORD"));
+      demo.start(port);
+   }
+
+
+
+   /***************************************************************************
+    ** Synthetic approved images exist only in the disposable native fixture.
+    ** A second parent's image makes accidental unscoped gallery reads detectable.
+    ***************************************************************************/
+   private static void seedPreviewPhotos(QInstance instance, String password) throws Exception
+   {
+      QContext.setQInstance(instance);
+      String basic = Base64.getEncoder().encodeToString(("admin:" + password).getBytes(StandardCharsets.UTF_8));
+      QSession session = new EchoDemoAuthentication().createSession(instance, Map.of(TableBasedAuthenticationModule.BASIC_AUTH_KEY, basic))
+         .withPermission("record-files.release").withSecurityKeyValue("qqq.session.userId", "admin");
+      QContext.init(instance, session);
+      try(ByteArrayOutputStream output = new ByteArrayOutputStream())
+      {
+         ImageIO.write(new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB), "jpg", output);
+         byte[] bytes = output.toByteArray();
+         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+         for(int parent : new int[] {26, 27})
+         {
+            var file = new RetainedFileService().intake(new IntakeRequest("preview-" + parent, MobileTestData.ORDERS, parent,
+               "Preview example " + parent + ".jpg", hash).withContentType("image/jpeg"), new ByteArrayInputStream(bytes));
+            new FileReviewService().release(file.id(), "Synthetic native preview fixture");
+         }
+      }
+      finally
+      {
+         QContext.clear();
+      }
    }
 
 

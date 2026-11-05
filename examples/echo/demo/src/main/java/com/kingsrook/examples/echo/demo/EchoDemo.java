@@ -36,6 +36,7 @@ import com.kingsrook.qbits.printing.PrintingService;
 import com.kingsrook.qbits.recordfiles.RecordFilesQBitConfig;
 import com.kingsrook.qbits.recordfiles.RecordFilesQBitProducer;
 import com.kingsrook.qbits.recordfiles.RecordFilesSchema;
+import com.kingsrook.qbits.recordfiles.download.DownloadConfiguration;
 import com.kingsrook.qbits.recordfiles.lifecycle.RecordFilesAttachmentLifecycle;
 import com.kingsrook.qqq.backend.core.context.QContext;
 import com.kingsrook.qqq.backend.core.exceptions.QException;
@@ -220,8 +221,11 @@ public class EchoDemo extends MobileScannersDemo implements AutoCloseable
       // Documents are the operator's published, Echo-compatible templates, discovered per run; the legacy
       // ECHO_TEMPLATE_* host pin no longer selects one.
       EchoHost.install(instance, new EchoHost.Deployment(BACKEND, BACKEND, BACKEND, dataSource, printing, renderer, maximumOutputBytes));
-      RecordFilesQBitConfig recordFiles = new RecordFilesQBitConfig().withBackendName(BACKEND).withParentTables(List.of(EchoQBitProducer.SCAN_TABLE))
+      MobileTestData.register(instance);
+      RecordFilesQBitConfig recordFiles = new RecordFilesQBitConfig().withBackendName(BACKEND)
+         .withParentTables(List.of(EchoQBitProducer.SCAN_TABLE, MobileTestData.ORDERS, MobileTestData.ITEMS, MobileTestData.EVENTS))
          .withQuarantineGeneratedFiles(settings.releaseGeneratedFiles() ? Boolean.FALSE : null)
+         .withDownloadConfiguration(new DownloadConfiguration("http://127.0.0.1:" + settings.port() + "/qqq/v1", 20 * 1024 * 1024, 2))
          .withUploadConfiguration(EchoPhotoCapture.uploadConfiguration());
       new RecordFilesQBitProducer().withQBitConfig(recordFiles).produce(instance);
       // Configuring uploads makes the producer register the versioned record-files extension; the mobile widget
@@ -268,6 +272,7 @@ public class EchoDemo extends MobileScannersDemo implements AutoCloseable
          collaborationTables(statement, instance);
          script(statement, UploadJournalTable.h2Script());
          script(statement, RecordFilesSchema.h2Script(config(instance, RecordFilesQBitConfig.class)));
+         MobileTestData.initialize(connection, instance);
       }
    }
 

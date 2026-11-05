@@ -35,7 +35,7 @@ public class EchoDemoAuthentication extends DemoAuthenticationModule
     */
    static final List<String> SCANNER = List.of(EchoQBitProducer.PERMISSION, "printing_operator", "document-generation.view",
       "document-generation.generate", "document-generation.print", "record-files.view", "record-files.manage",
-      EchoQBitProducer.SCAN_TABLE + ".attach");
+      EchoQBitProducer.SCAN_TABLE + ".attach", MobileTestData.ORDERS + ".attach", MobileTestData.ITEMS + ".attach", MobileTestData.EVENTS + ".attach");
 
    /**
     ** Admin also gets Printing's own administrator permission, which its native
