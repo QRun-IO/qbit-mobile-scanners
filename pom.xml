@@ -12,16 +12,16 @@
    <version>${revision}</version>
    <name>QQQ Mobile Scanners</name>
    <description>Approved mobile devices and native QQQ barcode capture processes.</description>
-   <url>https://github.com/QRun-IO/qbit-mobile-scanners</url>
+   <url>https://git.kof22.com/QRun-IO/qbit-mobile-scanners</url>
    <scm>
-      <connection>scm:git:https://github.com/QRun-IO/qbit-mobile-scanners.git</connection>
-      <developerConnection>scm:git:ssh://git@github.com/QRun-IO/qbit-mobile-scanners.git</developerConnection>
-      <url>https://github.com/QRun-IO/qbit-mobile-scanners</url>
+      <connection>scm:git:https://git.kof22.com/QRun-IO/qbit-mobile-scanners.git</connection>
+      <developerConnection>scm:git:ssh://git@git.kof22.com:22/QRun-IO/qbit-mobile-scanners.git</developerConnection>
+      <url>https://git.kof22.com/QRun-IO/qbit-mobile-scanners</url>
       <tag>HEAD</tag>
    </scm>
    <issueManagement>
-      <system>GitHub</system>
-      <url>https://github.com/QRun-IO/qbit-mobile-scanners/issues</url>
+      <system>Gitea</system>
+      <url>https://git.kof22.com/QRun-IO/qbit-mobile-scanners/issues</url>
    </issueManagement>
    <licenses>
       <license>

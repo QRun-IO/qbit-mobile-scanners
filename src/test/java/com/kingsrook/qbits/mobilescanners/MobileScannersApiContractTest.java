@@ -67,6 +67,8 @@ class MobileScannersApiContractTest
       assertEquals("1.5.0", extension.getSemanticVersion());
       assertEquals(java.util.List.of(), UiApiContract.check(generated, Files.readString(contract), Files.readString(Path.of("src/test/resources/openapi/mobile-scanners-1.4.0.yaml")), 1,
          "Regenerate the current extension contract."));
+      assertEquals(java.util.List.of(), UiApiContract.check(generated, Files.readString(contract), Files.readString(Path.of("src/test/resources/openapi/mobile-scanners-1.5.0.yaml")), 1,
+         "Regenerate the current extension contract."));
       var scanEvent = model.getComponents().getSchemas().get("MobileScannersScanEventV1");
       var scanContext = model.getComponents().getSchemas().get("MobileScannersScanContextV1");
       for(String optional : java.util.List.of("aimIdentifier", "rawDataBase64"))
