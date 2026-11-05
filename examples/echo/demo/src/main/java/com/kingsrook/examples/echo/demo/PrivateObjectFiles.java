@@ -30,12 +30,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  ** file name, so no key can address another path, alias another object or climb
  ** out of the root. Objects are written to a temporary file in their own folder
  ** and linked into place, so a reader never sees a partial object and an existing
- ** object is never replaced.
+ ** object is never replaced. Publication is serialized within one JVM only; the
+ ** demo does not support several processes sharing one private root.
  *******************************************************************************/
 final class PrivateObjectFiles
 {
    private static final ObjectMapper JSON = new ObjectMapper();
    private static final int MAXIMUM_KEY = 2048;
+
+   // Guards final existence check, metadata publication and linking (and delete) across
+   // all instances in this JVM. The demo is a single process; this is not a cross-process lock.
+   private static final Object PUBLISH_LOCK = new Object();
    private final Path root;
 
 
@@ -68,7 +73,7 @@ final class PrivateObjectFiles
     ***************************************************************************/
    Path file(String bucket, String key)
    {
-      if(bucket == null || !bucket.matches("[A-Za-z0-9._-]{1,64}") || key == null || key.isEmpty() || key.length() > MAXIMUM_KEY)
+      if(bucket == null || !bucket.matches("[A-Za-z0-9._-]{1,64}") || bucket.equals(".") || bucket.equals("..") || key == null || key.isEmpty() || key.length() > MAXIMUM_KEY)
       {
          throw new IllegalArgumentException("Object bucket or key is outside policy");
       }
@@ -117,13 +122,47 @@ final class PrivateObjectFiles
             }
          }
          JSON.writeValue(sidecar.toFile(), metadata == null ? Map.of() : metadata);
-         Files.move(sidecar, metadataFile(target), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-         Files.createLink(target, temporary);
+         publish(target, temporary, sidecar);
       }
       finally
       {
          Files.deleteIfExists(temporary);
          Files.deleteIfExists(sidecar);
+      }
+   }
+
+
+
+   /***************************************************************************
+    ** Publish the metadata and then the object, as one step with respect to
+    ** other writers and deleters in this JVM. The lock is shared by every
+    ** instance, so two instances over the same root cannot interleave. It covers
+    ** only the final existence check and two cheap file operations, never the
+    ** copy of the content. A winner's metadata is therefore never replaced by a
+    ** loser's, and the metadata exists whenever the object does. This does not
+    ** coordinate separate processes.
+    ***************************************************************************/
+   private static void publish(Path target, Path temporary, Path sidecar) throws IOException
+   {
+      Path metadataFile = metadataFile(target);
+      synchronized(PUBLISH_LOCK)
+      {
+         if(Files.exists(target, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+         {
+            throw new FileAlreadyExistsException("Object already exists");
+         }
+
+         // no object exists here, so any metadata is a stale leftover and may be replaced
+         Files.move(sidecar, metadataFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+         try
+         {
+            Files.createLink(target, temporary);
+         }
+         catch(IOException | RuntimeException failure)
+         {
+            Files.deleteIfExists(metadataFile);
+            throw failure;
+         }
       }
    }
 
@@ -162,8 +201,11 @@ final class PrivateObjectFiles
    void delete(String bucket, String key) throws IOException
    {
       Path target = file(bucket, key);
-      Files.deleteIfExists(target);
-      Files.deleteIfExists(metadataFile(target));
+      synchronized(PUBLISH_LOCK)
+      {
+         Files.deleteIfExists(target);
+         Files.deleteIfExists(metadataFile(target));
+      }
    }
 
 

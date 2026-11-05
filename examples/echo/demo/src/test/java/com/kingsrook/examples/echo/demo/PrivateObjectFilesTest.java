@@ -8,16 +8,24 @@ package com.kingsrook.examples.echo.demo;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -105,6 +113,147 @@ class PrivateObjectFilesTest
       assertThrows(IllegalArgumentException.class, () -> files.file("../canonical", "k"));
       assertThrows(IllegalArgumentException.class, () -> files.file("canonical", ""));
       assertThrows(IllegalArgumentException.class, () -> files.file("canonical", "x".repeat(2049)));
+   }
+
+
+
+   /***************************************************************************
+    ** Dot path segments are not buckets; ordinary names containing dots are.
+    ***************************************************************************/
+   @Test
+   void dotBucketsAreRefusedAndValidBucketsStillWork() throws IOException
+   {
+      PrivateObjectFiles files = new PrivateObjectFiles(root);
+      assertThrows(IllegalArgumentException.class, () -> files.file(".", "k"));
+      assertThrows(IllegalArgumentException.class, () -> files.file("..", "k"));
+      assertThrows(IllegalArgumentException.class, () -> files.create("..", "k", bytes("x"), 1024, Map.of()));
+
+      assertTrue(files.file("canonical", "k").normalize().startsWith(root.resolve("canonical")));
+      assertTrue(files.file("a.b-c_d", "k").normalize().startsWith(root.resolve("a.b-c_d")));
+      assertTrue(files.file("..x", "k").normalize().startsWith(root.resolve("..x")));
+      files.create("canonical", "k", bytes("ok"), 1024, Map.of("a", "b"));
+      assertEquals(Map.of("a", "b"), files.find("canonical", "k").orElseThrow().metadata());
+   }
+
+
+
+   /***************************************************************************
+    ** A stream that, on its first read, reports that its writer is inside the
+    ** write path and then waits until the test releases that writer.
+    ***************************************************************************/
+   private static InputStream gated(String value, CountDownLatch entered, CountDownLatch release)
+   {
+      ByteArrayInputStream delegate = bytes(value);
+      return new InputStream()
+      {
+         private boolean first = true;
+
+
+
+         @Override
+         public int read() throws IOException
+         {
+            gate();
+            return delegate.read();
+         }
+
+
+
+         @Override
+         public int read(byte[] buffer, int offset, int length) throws IOException
+         {
+            gate();
+            return delegate.read(buffer, offset, length);
+         }
+
+
+
+         private void gate() throws IOException
+         {
+            if(first)
+            {
+               first = false;
+               entered.countDown();
+               try
+               {
+                  if(!release.await(30, TimeUnit.SECONDS))
+                  {
+                     throw new IOException("Test writer was never released");
+                  }
+               }
+               catch(InterruptedException failure)
+               {
+                  Thread.currentThread().interrupt();
+                  throw new IOException(failure);
+               }
+            }
+         }
+      };
+   }
+
+
+
+   /***************************************************************************
+    ** Two adapters over one root write the same key with different bytes and
+    ** metadata. Both pass the initial existence check and block in their streams;
+    ** the first is released and completes, then the second is released and must
+    ** be refused at the final existence check without touching the first's
+    ** bytes or metadata (the old code replaced the metadata before failing).
+    ***************************************************************************/
+   @Test
+   void lateSecondWriterIsRefusedAndFirstWritersBytesAndMetadataRemain() throws Exception
+   {
+      PrivateObjectFiles first = new PrivateObjectFiles(root);
+      PrivateObjectFiles second = new PrivateObjectFiles(root);
+      CountDownLatch enteredOne = new CountDownLatch(1);
+      CountDownLatch enteredTwo = new CountDownLatch(1);
+      CountDownLatch releaseOne = new CountDownLatch(1);
+      CountDownLatch releaseTwo = new CountDownLatch(1);
+      ExecutorService executor = Executors.newFixedThreadPool(2);
+      try
+      {
+         Future<?> one = executor.submit(() ->
+         {
+            first.create("canonical", "same", gated("content-from-one", enteredOne, releaseOne), 1024, Map.of("writer", "one"));
+            return null;
+         });
+         Future<?> two = executor.submit(() ->
+         {
+            second.create("canonical", "same", gated("content-from-two-longer", enteredTwo, releaseTwo), 1024, Map.of("writer", "two"));
+            return null;
+         });
+
+         // both writers are past their initial existence check and blocked in their streams
+         assertTrue(enteredOne.await(30, TimeUnit.SECONDS), "first writer should enter the write path");
+         assertTrue(enteredTwo.await(30, TimeUnit.SECONDS), "second writer should enter the write path");
+
+         // first finishes completely while second stays blocked
+         releaseOne.countDown();
+         one.get(30, TimeUnit.SECONDS);
+         assertFalse(two.isDone(), "second writer must still be blocked in its stream");
+
+         // second now reaches publication with an object already in place and must refuse
+         releaseTwo.countDown();
+         ExecutionException failure = assertThrows(ExecutionException.class, () -> two.get(30, TimeUnit.SECONDS));
+         assertInstanceOf(FileAlreadyExistsException.class, failure.getCause());
+
+         var stored = first.find("canonical", "same").orElseThrow();
+         assertEquals("content-from-one", Files.readString(stored.file()));
+         assertEquals(Map.of("writer", "one"), stored.metadata());
+         assertEquals(stored.metadata(), second.find("canonical", "same").orElseThrow().metadata());
+      }
+      finally
+      {
+         releaseOne.countDown();
+         releaseTwo.countDown();
+         executor.shutdownNow();
+         assertTrue(executor.awaitTermination(30, TimeUnit.SECONDS));
+      }
+
+      try(Stream<Path> all = Files.walk(root))
+      {
+         assertFalse(all.anyMatch(path -> path.getFileName().toString().startsWith(".incoming-")));
+      }
    }
 
 
