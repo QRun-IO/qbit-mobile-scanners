@@ -1,6 +1,6 @@
 # TODO
 
-Open work only, as of **2026-11-04**. Present status is in [session state](SESSION-STATE.md); release gates are in [production readiness](PRODUCTION-READINESS.md). The earlier ledger, including every completed item, is archived in [history](history/TODO-through-2026-11-04.md).
+Open work only, as of **2026-11-05**. Present status is in [session state](SESSION-STATE.md); release gates are in [production readiness](PRODUCTION-READINESS.md). The earlier ledger, including every completed item, is archived in [history](history/TODO-through-2026-11-04.md).
 
 ## Needs an owner outside this repository
 
@@ -11,6 +11,7 @@ Note: redesign of the shared CI pipeline is outside this scanner/local Echo scop
 
 ## This repository
 
+- [ ] Complete [mobile record UX improvements](MOBILE-UX-PLAN.md), including Actions → Add photo and all TC22 review findings, then verify and update the existing preview.
 - [ ] Finish GS1-128 duplication with printed HRI: native/HTTP acceptance, composed demo verification, GS1 template setup and physical print/rescan of the requested label profile.
 - [ ] Deliver native permitted-table browsing, record details and camera/gallery attachment from the selected record, with permission/lifecycle and native E2E coverage.
 - [ ] Complete the authorized readiness work in [the active plan](GS1-RECORD-PHOTOS-PLAN.md), retaining explicit external/hardware gates.

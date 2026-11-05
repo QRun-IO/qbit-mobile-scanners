@@ -1,5 +1,7 @@
 # Documentation history
 
+Latest checkpoint: [rich record preview, November 5](RICH-RECORDS-2026-11-05.md).
+
 Superseded rolling logs, preserved verbatim as evidence. They are **not** current status: many entries describe work as pending that was later completed. Read the current entry points instead:
 
 - [Project README](../../README.md), [session state](../SESSION-STATE.md), [TODO](../TODO.md), [production readiness](../PRODUCTION-READINESS.md)

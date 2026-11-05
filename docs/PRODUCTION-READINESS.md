@@ -8,14 +8,16 @@
 | --- | --- |
 | Server source and development publication | `develop` at the merge of PR 13; PR 12 snapshot `0.1.0-20261103.233448-3645` read back anonymously and matches reviewed source. |
 | Android host libraries | `main` at `0ae2101`; SDK run 3634 passed and artifacts verified. Development libraries only. |
-| Current cohort tests | 198 tests pass (scanner 53, base demo 8, mobile Record Files 18, Printing bridge 16, Echo 68, Echo demo 35); Checkstyle passes; no private QQQ backend in the cohort. |
+| Current cohort tests | 189 tests pass (scanner 53, base demo 8, mobile Record Files 18, Echo 74, Echo demo 36); Checkstyle passes; no private QQQ backend in the cohort. |
 | Local runtime | One server on public QQQ RC.21 and Printing 1.0.0; API 1.10, mobile 1.5, printing 2.3, mobile-record-files 1.0; existing data preserved. |
 | Device and admin processes | Enrollment, approval and revocation work from a single record and from bulk selection (checked rows, select-all, first N), with confirmation and visible results, covered by HTTP and browser E2E tests. Earlier browser run: 15 cases. |
 | Hardware | TC22 manual tests: operator-reported pass on November 4 (no per-case artifacts). MC9400 configured and approved; trigger check pending. |
 
 ## Open gates
 
-Local GS1-128 and native record/photo changes passed 188 server tests, Android unit/lint/build gates, and disposable native Echo/record-photo/process-photo acceptance. The server changes are merged and published as the Forge source prerelease `echo-gs1-source-20261104`; Android changes remain local. Neither is deployed to the maintained demo. Synthetic GS1 renderer/decoder evidence does not close physical print/rescan acceptance or the signed-build deployment gates below.
+November 5 local preview update: the maintained demo and existing TC22 app now include the rich browsing fixture and native grouped/related records. The composed server gate passed 189 tests; Android unit/lint/build checks and isolated MC9400 record/photo semantic E2E passed. Existing data was preserved with a backup. This supersedes the deployment status in the earlier checkpoint below; the new fixture/native source remains local and uncommitted. It does not qualify physical printing or a production rollout.
+
+Local GS1-128 and native record/photo changes passed 188 server tests, Android unit/lint/build gates, and disposable native Echo/record-photo/process-photo acceptance. The server changes are merged and published as the Forge source prerelease `echo-gs1-source-20261104`; Android changes remain local. Both now run in the maintained local preview, as recorded above. Synthetic GS1 renderer/decoder evidence does not close physical print/rescan acceptance or the signed-build deployment gates below.
 
 | Gate | What is still required |
 | --- | --- |

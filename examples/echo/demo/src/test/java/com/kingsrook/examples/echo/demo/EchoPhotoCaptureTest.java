@@ -169,7 +169,7 @@ class EchoPhotoCaptureTest
 
          RecordFilesQBitConfig config = (RecordFilesQBitConfig) instance.getQBits().values().stream().map(bit -> bit.getConfig())
             .filter(RecordFilesQBitConfig.class::isInstance).findFirst().orElseThrow();
-         assertEquals(List.of(EchoQBitProducer.SCAN_TABLE), config.getParentTables());
+         assertEquals(List.of(EchoQBitProducer.SCAN_TABLE, MobileTestData.ORDERS, MobileTestData.ITEMS, MobileTestData.EVENTS), config.getParentTables());
          assertEquals(Set.of("image/jpeg", "image/png"), config.getUploadConfiguration().limits().acceptedMediaTypes());
          assertTrue(config.getUploadConfiguration().createIdentityProvider() instanceof MobileCaptureIdentityProvider);
          assertTrue(config.getUploadConfiguration().createStorage() instanceof LocalStagingChunkStorage);
