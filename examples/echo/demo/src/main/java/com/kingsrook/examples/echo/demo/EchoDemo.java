@@ -225,6 +225,11 @@ public class EchoDemo extends MobileScannersDemo implements AutoCloseable
       RecordFilesQBitConfig recordFiles = new RecordFilesQBitConfig().withBackendName(BACKEND)
          .withParentTables(List.of(EchoQBitProducer.SCAN_TABLE, MobileTestData.ORDERS, MobileTestData.ITEMS, MobileTestData.EVENTS))
          .withQuarantineGeneratedFiles(settings.releaseGeneratedFiles() ? Boolean.FALSE : null)
+         // Narrow, host-only opt-in: only CAPTURE intake with the verified approved-device identity from
+         // MobileCaptureIdentityProvider (JPEG/PNG, bounded; see EchoPhotoCapture.uploadConfiguration) is AVAILABLE
+         // on registration. quarantineNewFiles stays true for uploads, imports and attachment-panel files.
+         // Requires the Record Files version that contains withQuarantineCapturedFiles.
+         .withQuarantineCapturedFiles(Boolean.FALSE)
          .withDownloadConfiguration(new DownloadConfiguration("http://127.0.0.1:" + settings.port() + "/qqq/v1", 20 * 1024 * 1024, 2))
          .withUploadConfiguration(EchoPhotoCapture.uploadConfiguration());
       new RecordFilesQBitProducer().withQBitConfig(recordFiles).produce(instance);
