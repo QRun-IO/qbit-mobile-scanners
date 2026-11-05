@@ -1,6 +1,6 @@
 # Documentation history
 
-Latest checkpoint: [rich record preview, November 5](RICH-RECORDS-2026-11-05.md).
+Latest checkpoint: [record UX completion, November 5](MOBILE-UX-2026-11-05.md). Earlier preview: [rich record fixture](RICH-RECORDS-2026-11-05.md).
 
 Superseded rolling logs, preserved verbatim as evidence. They are **not** current status: many entries describe work as pending that was later completed. Read the current entry points instead:
 

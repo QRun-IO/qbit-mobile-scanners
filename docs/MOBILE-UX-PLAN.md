@@ -8,8 +8,8 @@ User direction: Add photo belongs in the record's Actions menu, alongside other 
 4. Use standard semantic metadata, query/count/process and owner attachment/download APIs. Preserve existing permissions and quarantine.
 5. Verify unit/build/lint, isolated real native flows, and actual TC22 layout; update the same app/server with preserved data.
 
-No source publication is included in this request.
+The user subsequently authorized committing, pushing and merging the completed scanner and Android work through Gitea. No new artifact release is requested.
 
 ## Progress
 
-Implementation is complete. Android unit/lint/build checks and the composed server checks pass; the existing process-photo native regression passes. Final native acceptance for search/filter/back restoration, related tabs, Actions → Add photo and approved/quarantined photo presentation is running. Updating the maintained server and existing TC22 app, followed by an actual-device visual pass, remains pending.
+All five steps are complete. The maintained server and existing TC22 app were updated with preserved data and enrollment. Native search/filter/Back, related-record and photo acceptance passed. Actual TC22 inspection confirmed the Actions menu, capture chooser, tabs, formatting and page-two restoration. Evidence and remaining hardware/release limits are in [the completion record](history/MOBILE-UX-2026-11-05.md).

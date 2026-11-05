@@ -10,7 +10,9 @@ The composed Echo demo includes **Test Data → Test Orders** for testing the ex
 
 Values exercise dates, timestamps, numbers, decimals, booleans, leading zeros, Unicode, multiline notes, long descriptions and empty optional fields. All customer information is fictional.
 
-Open an order, scroll through its field groups, and open an item or history record from its related-record section. Table pages contain 25 records; related sections contain 10 records per page. Camera and gallery attachments use the selected record's normal Record Files permissions and upload lifecycle. A saved photo may remain awaiting server review.
+Search or filter the table, open an order, and use Details, Items, History or Photos. Details groups collapse and can be selected directly. Table pages contain 25 records; related tabs contain 10 records per page. Back preserves the table page and search/filter state.
+
+Use **Actions → Add photo → Take photo / Choose photo** to attach an image to the displayed record. Photos lists saved attachments, including those awaiting server review; available images have thumbnails and previews. Normal Record Files permissions, quarantine and upload lifecycle still apply.
 
 The native preview uses standard QQQ metadata sections and direct association joins through the existing semantic query/get API. It supports read-only browsing; arbitrary widgets, nested editing and unsupported relationship definitions are not added by this fixture.
 
