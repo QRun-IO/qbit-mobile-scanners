@@ -26,7 +26,7 @@ The [local demo](LOCAL-DEMO.md) uses public QQQ `4.1.0-RC.21`, released Printing
 
 ## Verification
 
-- The feature cohort passed **189 server tests**: scanner 53, base demo 8, mobile Record Files 18, Echo 74, Echo demo 36, with Checkstyle. Integration of the newer `develop` metadata/baseline is undergoing a fresh complete gate; the final review records its result.
+- The final merged-source cohort passed **193 server tests**: scanner 53, base demo 8, mobile Record Files 22, Echo 74, Echo demo 36, with Checkstyle. The new build parent contributes four guardrail tests; its report-only schema-location/contract-test findings remain visible. Source/resource copies were hash-checked; private owner coordinates were overridden only in the isolated verification build.
 - Android passed **232 unit tests**, lint with **0 errors/0 warnings**, and the debug APK build. E2E APK/instrumentation builds and eight runner guard tests also passed.
 - Isolated MC9400 native acceptance passed search/filter/paging/Back, grouped/related records, camera/gallery upload, parent-scoped saved-photo list, approved preview, rotation, pending-upload navigation protection and forced-logout cleanup. All requests matched the semantic API. Process-photo regression also passed.
 - The final date-only correction received unit/lint/build checks and actual TC22 verification. Actual-device screenshots confirm Actions → Add photo, dates/timezones, currency, related tabs, photo empty state and return to page two. Synthetic camera/gallery inputs in automated acceptance are not a new operator camera report.
