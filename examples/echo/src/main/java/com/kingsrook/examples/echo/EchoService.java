@@ -175,11 +175,20 @@ public final class EchoService
    {
       requireText(runId, 36);
       MobileDeviceAuthorization.Identity identity = identity();
-      Scan scan = Scan.from(context);
-      if(!identity.actorId().equals(context.get("userId")) || !identity.deviceId().equals(context.get("deviceId"))
+      if(context == null || !identity.actorId().equals(context.get("userId")) || !identity.deviceId().equals(context.get("deviceId"))
          || !EchoQBitProducer.APP.equals(context.get("appId")) || !EchoQBitProducer.PROCESS.equals(context.get("processName")))
       {
          throw new QException("Scan context does not match this approved scanner sign-in.");
+      }
+      Scan scan;
+      try
+      {
+         scan = Scan.from(context);
+      }
+      catch(EchoScanRejected rejection)
+      {
+         store.requireUnadmitted(runId, identity, requireText(context.get("scanId"), 64), claimedCopies);
+         throw rejection;
       }
       EchoStore.Admission admission = store.claim(runId, identity, scan, claimedCopies);
       if(admission.acceptedJob() != null)
@@ -215,7 +224,16 @@ public final class EchoService
          {
             throw new QException("This Echo run has no chosen document. Leave Echo and choose again.");
          }
-         EchoDestinations.Plan plan = destinations.plan(identity, destination, admission.document(), scan);
+         EchoDestinations.Plan plan;
+         try
+         {
+            plan = destinations.plan(identity, destination, admission.document(), scan);
+         }
+         catch(EchoScanRejected rejection)
+         {
+            store.reject(runId, admission.scanId(), scan.eventId());
+            throw rejection;
+         }
          if(plan == null || plan.templateId() == null || plan.templateId() < 1 || plan.templateRevisionId() == null || plan.templateRevisionId() < 1
             || plan.format() == null || !stockMatches(plan.stock(), destination))
          {
@@ -375,7 +393,7 @@ public final class EchoService
             case "EAN8", "LABEL-TYPE-EAN8" -> "ean8";
             case "UPCA", "LABEL-TYPE-UPCA" -> "upca";
             case "UPCE0", "LABEL-TYPE-UPCE0" -> "upce";
-            default -> throw new QException("This barcode type cannot yet be reproduced faithfully by Echo. No print was requested.");
+            default -> throw new EchoScanRejected("This barcode type cannot yet be reproduced faithfully by Echo. No print was requested.");
          };
          ///////////////////////////////////////////////////////////////////////////////////////
          // the qualified first-physical profile is printable ASCII 0x20..0x7E for all types; //
@@ -385,11 +403,18 @@ public final class EchoService
          if(gs1)
          {
             renderer = "gs1-128";
-            EchoGs1.parse(value);
+            try
+            {
+               EchoGs1.parse(value);
+            }
+            catch(QException invalidGs1)
+            {
+               throw new EchoScanRejected(invalidGs1.getMessage());
+            }
          }
          else if("gs1-128".equals(renderer) || value.chars().anyMatch(character -> character < 0x20 || character > 0x7E))
          {
-            throw new QException("This scan needs control/binary/GS1 or non-ASCII payload handling that Echo has not qualified; only printable ASCII is supported. No print was requested.");
+            throw new EchoScanRejected("This scan needs control/binary/GS1 or non-ASCII payload handling that Echo has not qualified; only printable ASCII is supported. No print was requested.");
          }
          String aim = requireFidelityMetadata(context, renderer, value);
          return new Scan(event, value, type, renderer, source, captured, mobileScan, received, aim);
@@ -409,23 +434,23 @@ public final class EchoService
          boolean gs1 = "gs1-128".equals(renderer);
          if(aim != null && !(gs1 ? "]C1" : PLAIN_AIM.get(renderer)).equals(aim))
          {
-            throw new QException("This scan reports a barcode mode (GS1, ECI, structured or full-ASCII) that Echo cannot reproduce faithfully. No print was requested.");
+            throw new EchoScanRejected("This scan reports a barcode mode (GS1, ECI, structured or full-ASCII) that Echo cannot reproduce faithfully. No print was requested.");
          }
          if(EchoTemplates.SCANNER_SYMBOLOGIES.contains(renderer))
          {
             if(aim == null)
             {
-               throw new QException("EAN and UPC need the scanner's AIM identifier to be reproduced faithfully, and this scan has none. No print was requested.");
+               throw new EchoScanRejected("EAN and UPC need the scanner's AIM identifier to be reproduced faithfully, and this scan has none. No print was requested.");
             }
             if(!validRetailValue(renderer, value))
             {
-               throw new QException("This EAN or UPC value has the wrong length, number system or check digit. No print was requested.");
+               throw new EchoScanRejected("This EAN or UPC value has the wrong length, number system or check digit. No print was requested.");
             }
          }
          Object raw = context.get("rawDataBase64");
          if(gs1 && raw == null)
          {
-            throw new QException("GS1-128 duplication needs the scanner's original raw bytes and AIM identifier. No print was requested.");
+            throw new EchoScanRejected("GS1-128 duplication needs the scanner's original raw bytes and AIM identifier. No print was requested.");
          }
          if(raw != null)
          {

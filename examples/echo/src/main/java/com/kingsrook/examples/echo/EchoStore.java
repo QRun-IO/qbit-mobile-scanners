@@ -76,9 +76,56 @@ final class EchoStore
                throw new QException("Echo setup is already complete or closed. Leave Echo to choose again.");
             }
             write(connection, "UPDATE echo_run SET state='OPEN',printerRecordId=?,mediaId=?,mediaRevision=?,widthMicrons=?,heightMicrons=?,dpiX=?,dpiY=?,templateId=?,templateRevisionId=?,copies=? WHERE id=?",
-               destination.printerRecordId(), destination.mediaId(), destination.mediaRevision(), Integer.toString(destination.widthMicrons()),
-               Integer.toString(destination.heightMicrons()), Integer.toString(destination.dpiX()), Integer.toString(destination.dpiY()),
-               document.templateId().toString(), document.templateRevisionId().toString(), Integer.toString(copies), id);
+               destination.printerRecordId(), destination.mediaId(), destination.mediaRevision(), destination.widthMicrons(),
+               destination.heightMicrons(), destination.dpiX(), destination.dpiY(),
+               document.templateId(), document.templateRevisionId(), copies, id);
+            connection.commit();
+         }
+         catch(Exception failure)
+         {
+            rollback(connection, failure);
+            if(failure instanceof QException expected)
+            {
+               throw expected;
+            }
+            throw unavailable();
+         }
+      }
+      catch(SQLException failure)
+      {
+         throw unavailable();
+      }
+   }
+
+
+
+   /***************************************************************************
+    ** Canonical capture already retains invalid barcode evidence. A pre-admission
+    ** refusal is safe only for an owned open run with no uncertain or prior work.
+    ***************************************************************************/
+   void requireUnadmitted(String runId, MobileDeviceAuthorization.Identity identity, String scanId, Integer copies) throws QException
+   {
+      try(Connection connection = dataSource.getConnection())
+      {
+         connection.setAutoCommit(false);
+         try
+         {
+            Run run = run(connection, runId, identity);
+            if(!"OPEN".equals(run.state()) || run.pending() != null || copies != null && copies != run.copies())
+            {
+               throw new QException("This run cannot acknowledge a new rejected scan; resolve its current state first.");
+            }
+            try(PreparedStatement query = connection.prepareStatement("SELECT id FROM echo_scan WHERE id=?"))
+            {
+               query.setString(1, scanId);
+               try(ResultSet rows = query.executeQuery())
+               {
+                  if(rows.next())
+                  {
+                     throw new QException("This scan has prior work and requires reconciliation.");
+                  }
+               }
+            }
             connection.commit();
          }
          catch(Exception failure)
@@ -167,6 +214,10 @@ final class EchoStore
                connection.commit();
                return new Admission(id, destination, acceptedJob, false, pinned, run.document(), run.copies());
             }
+            if("REJECTED".equals(state) && pinned == null)
+            {
+               throw new EchoScanRejected("This barcode was rejected before printing. Scan a barcode matching the selected document.");
+            }
             if(run.pending() != null && !run.pending().equals(scan.eventId()))
             {
                throw new QException("The previous print is unconfirmed. Retry that scan or leave Echo before starting another.");
@@ -220,11 +271,11 @@ final class EchoStore
       try(Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
          "UPDATE echo_scan SET state='IN_FLIGHT',templateId=?,templateRevisionId=?,format=?,topMicrons=?,rightMicrons=?,bottomMicrons=?,leftMicrons=? WHERE id=? AND state IN ('IN_FLIGHT','ATTENTION') AND templateId IS NULL"))
       {
-         String[] values = {plan.templateId().toString(), plan.templateRevisionId().toString(), plan.format().name(), plan.stock().topMicrons().toString(),
-            plan.stock().rightMicrons().toString(), plan.stock().bottomMicrons().toString(), plan.stock().leftMicrons().toString(), scanId};
+         Object[] values = {plan.templateId(), plan.templateRevisionId(), plan.format().name(), plan.stock().topMicrons(),
+            plan.stock().rightMicrons(), plan.stock().bottomMicrons(), plan.stock().leftMicrons(), scanId};
          for(int index = 0; index < values.length; index++)
          {
-            statement.setString(index + 1, values[index]);
+            statement.setObject(index + 1, values[index]);
          }
          if(statement.executeUpdate() != 1)
          {
@@ -251,6 +302,43 @@ final class EchoStore
          try
          {
             write(connection, "UPDATE echo_scan SET state='QUEUED', printJobId=? WHERE id=?", job, scanId);
+            write(connection, "UPDATE echo_run SET pendingEventId=NULL WHERE id=? AND pendingEventId=?", runId, eventId);
+            connection.commit();
+         }
+         catch(SQLException failure)
+         {
+            rollback(connection, failure);
+            throw unavailable();
+         }
+      }
+      catch(SQLException failure)
+      {
+         throw unavailable();
+      }
+   }
+
+
+
+   /***************************************************************************
+    ** The pin and rejection compare-and-set compete; only one can win. Preserve
+    ** the rejected capture, and release only its exact pending run binding.
+    ***************************************************************************/
+   void reject(String runId, String scanId, String eventId) throws QException
+   {
+      try(Connection connection = dataSource.getConnection())
+      {
+         connection.setAutoCommit(false);
+         try(PreparedStatement statement = connection.prepareStatement(
+            "UPDATE echo_scan SET state='REJECTED' WHERE id=? AND runId=? AND eventId=? AND state IN ('IN_FLIGHT','ATTENTION') AND templateId IS NULL AND templateRevisionId IS NULL AND printJobId IS NULL"))
+         {
+            statement.setString(1, scanId);
+            statement.setString(2, runId);
+            statement.setString(3, eventId);
+            if(statement.executeUpdate() != 1)
+            {
+               connection.rollback();
+               throw new QException("This scan requires reconciliation; it cannot be acknowledged as rejected.");
+            }
             write(connection, "UPDATE echo_run SET pendingEventId=NULL WHERE id=? AND pendingEventId=?", runId, eventId);
             connection.commit();
          }
@@ -378,13 +466,13 @@ final class EchoStore
    /***************************************************************************
     ** All SQL identifiers are fixed source; external values are bound parameters.
     ***************************************************************************/
-   private static void write(Connection connection, String sql, String... values) throws SQLException
+   private static void write(Connection connection, String sql, Object... values) throws SQLException
    {
       try(PreparedStatement statement = connection.prepareStatement(sql))
       {
          for(int index = 0; index < values.length; index++)
          {
-            statement.setString(index + 1, values[index]);
+            statement.setObject(index + 1, values[index]);
          }
          statement.executeUpdate();
       }

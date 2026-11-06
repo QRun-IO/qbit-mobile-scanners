@@ -93,12 +93,16 @@ public final class EchoSteps
       public void run(RunBackendStepInput input, RunBackendStepOutput output) throws QException
       {
          String run = null;
+         java.util.Map<String, java.io.Serializable> context = null;
          try
          {
             run = boundRun(input, output);
             Integer claimed = copies(input.getValue("copies"));
-            var context = MobileScannerActions.capture(input, EchoQBitProducer.APP);
+            context = MobileScannerActions.capture(input, EchoQBitProducer.APP);
             EchoService.Acceptance accepted = EchoConfig.current().service.print(run, context, claimed);
+            output.addValue("scanRejected", false);
+            output.addValue("rejectedEventId", null);
+            output.addValue("rejectionMessage", null);
             output.addValue("scanContext", new HashMap<>(context));
             output.addValue("scanId", context.get("scanId"));
             output.addValue("echoScanId", accepted.scanId());
@@ -108,6 +112,19 @@ public final class EchoSteps
             output.addValue("printStatus", "QUEUED");
             output.addValue("copies", accepted.copies());
             output.addValue(EchoQBitProducer.WIDGET, new EchoWidget.Data(accepted.copies()));
+            output.getProcessState().setNextStepName("scan");
+         }
+         catch(EchoScanRejected rejection)
+         {
+            output.addValue("scanRejected", true);
+            output.addValue("rejectedEventId", context.get("eventId"));
+            output.addValue("rejectionMessage", rejection.getMessage());
+            output.addValue("scanSaved", false);
+            for(String name : java.util.List.of("acknowledgedEventId", "scanId", "echoScanId", "printJobId", "printStatus", "scanContext"))
+            {
+               output.addValue(name, null);
+            }
+            restorePinnedCopies(run, output);
             output.getProcessState().setNextStepName("scan");
          }
          catch(QException failure)
