@@ -44,6 +44,7 @@ public final class MobileService
 {
    static final ThreadLocal<QBackendTransaction> TRANSACTION = new ThreadLocal<>();
 
+   static final List<String> DEVICE_INFO_FIELDS = List.of("manufacturer", "model", "osVersion", "appVersion");
    static final int AIM_IDENTIFIER_LENGTH = 3;
    static final int RAW_DATA_MAXIMUM_BYTES = 8192;
    static final int RAW_DATA_MAXIMUM_CHARACTERS = 10924;
@@ -78,7 +79,8 @@ public final class MobileService
       QRecord credential = new QRecord().withValue("id", id).withValue("tokenHash", hash(token));
       QRecord device = new QRecord().withValue("id", id).withValue("installationId", id).withValue("status", "PENDING")
          .withValue("enrolledBy", userId()).withValue("enrolledAt", Instant.now());
-      for(String name : new String[] { "displayName", "manufacturer", "model", "osVersion", "appVersion" })
+      device.setValue("displayName", optional(input, "displayName", 200));
+      for(String name : DEVICE_INFO_FIELDS)
       {
          device.setValue(name, optional(input, name, 200));
       }
@@ -563,6 +565,25 @@ public final class MobileService
          throw new QBadRequestException(name + " must be a string of at most " + maximum + " characters.");
       }
       return text;
+   }
+
+
+
+   /***************************************************************************
+    ** An updated app or OS reports new versions after enrollment; copy only
+    ** changed, bounded values so scans record the software that produced them.
+    ** Absent, null or blank values never erase what enrollment recorded.
+    ***************************************************************************/
+   static void refreshDeviceInfo(QRecord device, Map<String, ?> input, QRecord changes) throws QException
+   {
+      for(String name : DEVICE_INFO_FIELDS)
+      {
+         String value = optional(input, name, 200);
+         if(value != null && !value.isBlank() && !value.equals(device.getValueString(name)))
+         {
+            changes.setValue(name, value);
+         }
+      }
    }
 
 

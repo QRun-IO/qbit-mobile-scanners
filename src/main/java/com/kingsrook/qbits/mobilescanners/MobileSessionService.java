@@ -153,7 +153,7 @@ final class MobileSessionService
       String deviceId = currentDevice();
       synchronized(current())
       {
-         MobileService.requireApproved(deviceId);
+         QRecord device = MobileService.requireApproved(deviceId);
          QRecord session = observe(deviceId);
          boolean foreground = bool(input, "foreground");
          MobileCaptureMode mode = MobileCaptureMode.parse(input.get("captureMode"));
@@ -173,7 +173,7 @@ final class MobileSessionService
             changes.setValue(name, MobileService.optional(input, name, 80));
          }
          changes.setValue("traceId", MobileService.optional(input, "traceId", 100));
-         MobileDeviceActivity.heartbeat(deviceId, input, foreground);
+         MobileDeviceActivity.heartbeat(device, input, foreground);
          update(changes);
          String id = session.getValueString("id");
          if(!available)
