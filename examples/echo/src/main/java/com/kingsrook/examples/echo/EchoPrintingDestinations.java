@@ -118,7 +118,7 @@ public final class EchoPrintingDestinations implements EchoDestinations
       String refusal = refusal(current.mode(), scan);
       if(refusal != null)
       {
-         throw new QException(refusal);
+         throw new EchoScanRejected(refusal);
       }
       return current.plan();
    }
@@ -274,7 +274,8 @@ public final class EchoPrintingDestinations implements EchoDestinations
       for(Object item : scene.getJSONArray("elements"))
       {
          JSONObject text = (JSONObject) item;
-         if("text".equals(text.optString("type")) && "/record/humanReadable".equals(text.optString("valuePath"))
+         if(("text".equals(text.optString("type")) || "rasterText".equals(text.optString("type")))
+            && "/record/humanReadable".equals(text.optString("valuePath"))
             && text.optInt("y", -1) > barcode.optInt("y", -1))
          {
             return true;
@@ -293,15 +294,15 @@ public final class EchoPrintingDestinations implements EchoDestinations
    {
       if((mode == SceneMode.GS1) != "gs1-128".equals(scan.rendererSymbology()))
       {
-         return "GS1-128 scans require the GS1-128 document; that document accepts only GS1-128. Leave Echo and choose the matching document; no print was requested.";
+         return "GS1-128 scans require the GS1-128 document; that document accepts only GS1-128. No print was requested. Scan a barcode matching the selected document.";
       }
       if(mode == SceneMode.PLAIN && EchoTemplates.SCANNER_SYMBOLOGIES.contains(scan.rendererSymbology()))
       {
-         return "EAN and UPC need the scanner-fidelity document. Leave Echo and choose it; no print was requested.";
+         return "EAN and UPC need the scanner-fidelity document. No print was requested. Scan a barcode matching the selected document.";
       }
       if(mode == SceneMode.SCANNER && scan.aimIdentifier() == null)
       {
-         return "The scanner-fidelity document needs the scanner's AIM identifier and this scan has none. Leave Echo and choose the plain document; no print was requested.";
+         return "The scanner-fidelity document needs the scanner's AIM identifier and this scan has none. No print was requested. Scan a barcode with its AIM identifier.";
       }
       return null;
    }
@@ -349,8 +350,7 @@ public final class EchoPrintingDestinations implements EchoDestinations
          for(Object item : new JSONArray(mediaProfilesJson == null ? "[]" : mediaProfilesJson))
          {
             PrintingMediaProfile profile = PrintingMediaProfile.parse((JSONObject) item);
-            choices.add(new MediaChoice(profile.id(), profile.name() + " (" + String.format(Locale.ROOT, "%.1f x %.1f mm, %d dpi",
-               profile.widthMicrons() / 1000.0, profile.heightMicrons() / 1000.0, profile.dpiX()) + ")"));
+            choices.add(new MediaChoice(profile.id(), mediaLabel(profile)));
          }
       }
       catch(RuntimeException failure)
@@ -358,6 +358,26 @@ public final class EchoPrintingDestinations implements EchoDestinations
          throw new QException("Choose an authorized printer and supported paper or label size.");
       }
       return choices;
+   }
+
+
+
+   /***************************************************************************
+    ** Prefer exact quarter-inch stock sizes; other stock retains metric units.
+    ** Keep meaningful printer names without repeating a dimensions-only name.
+    ***************************************************************************/
+   private static String mediaLabel(PrintingMediaProfile profile)
+   {
+      boolean inches = profile.widthMicrons() % 6350 == 0 && profile.heightMicrons() % 6350 == 0;
+      int divisor = inches ? 25400 : 1000;
+      String width = java.math.BigDecimal.valueOf(profile.widthMicrons()).divide(java.math.BigDecimal.valueOf(divisor)).stripTrailingZeros().toPlainString();
+      String height = java.math.BigDecimal.valueOf(profile.heightMicrons()).divide(java.math.BigDecimal.valueOf(divisor)).stripTrailingZeros().toPlainString();
+      String resolution = profile.dpiX() == profile.dpiY() ? String.valueOf(profile.dpiX()) : profile.dpiX() + " × " + profile.dpiY();
+      String name = profile.name().strip();
+      String remainder = name.toLowerCase(Locale.ROOT).replaceAll("\\b(inches|inch|in|mm|label|paper|dpi)\\b", "")
+         .replaceAll("[\\s0-9.,x×()·-]+", "");
+      boolean generic = remainder.isBlank() || List.of("custom", "default", "media", "userdefined", "windowsqueuedefault").contains(remainder);
+      return (generic ? "" : name + " · ") + width + " × " + height + (inches ? " in label · " : " mm label · ") + resolution + " dpi";
    }
 
 

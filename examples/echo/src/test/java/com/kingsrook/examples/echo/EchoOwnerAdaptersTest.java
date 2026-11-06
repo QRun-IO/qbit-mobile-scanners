@@ -191,9 +191,9 @@ class EchoOwnerAdaptersTest
       List<EchoDestinations.MediaChoice> choices = EchoPrintingDestinations.choices(PROFILES);
       assertEquals(1, choices.size());
       assertEquals("4x6", choices.getFirst().id());
-      assertTrue(choices.getFirst().label().contains("101.6 x 152.4 mm, 300 dpi"));
-      assertEquals(1, EchoMediaChoices.select(choices, null, "4 x", 0, 50).size());
-      assertEquals(0, EchoMediaChoices.select(choices, null, "label", 0, 50).size());
+      assertEquals("4 × 6 in label · 300 dpi", choices.getFirst().label());
+      assertEquals(1, EchoMediaChoices.select(choices, null, "4 ×", 0, 50).size());
+      assertEquals(1, EchoMediaChoices.select(choices, null, "label", 0, 50).size());
       assertEquals(0, EchoMediaChoices.select(choices, List.of("2x1"), null, 0, 50).size());
       assertEquals("4x6", EchoMediaChoices.select(choices, List.of("4x6"), null, 0, 50).getFirst().getId());
       assertEquals(0, EchoMediaChoices.select(choices, null, null, 1, 50).size());

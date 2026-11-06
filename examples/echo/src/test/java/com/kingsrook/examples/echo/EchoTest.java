@@ -67,6 +67,7 @@ class EchoTest
    private Runnable afterAccept;
    private Runnable afterLookup;
    private QInstance metadata;
+   private boolean rejectQr;
    private boolean documentWithdrawn;
    private int documentRevisionShift;
    private final List<Integer> plannedDocuments = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -156,6 +157,10 @@ class EchoTest
          @Override
          public Plan plan(MobileDeviceAuthorization.Identity identity, Destination destination, Document document, EchoService.Scan scan) throws QException
          {
+            if(rejectQr && "QRCODE".equals(scan.symbology()))
+            {
+               throw new EchoScanRejected("Wrong barcode type; no print was requested.");
+            }
             plannedDocuments.add(document.templateId());
             if(!authorizeDocument(identity, destination, document.templateId()).equals(document))
             {
@@ -273,6 +278,21 @@ class EchoTest
     ** Setup is a real frontend, then both scans return to the same scan step.
     ***************************************************************************/
    @Test
+   void echoPrintingUsesProcessIdentityAndIcon()
+   {
+      var process = QContext.getQInstance().getProcess(EchoQBitProducer.PROCESS);
+      assertEquals("echoPrint", process.getName());
+      assertEquals("Echo Printing", process.getLabel());
+      assertEquals("account_tree", process.getIcon().getName());
+      assertEquals("Echo Scans", QContext.getQInstance().getTable(EchoQBitProducer.SCAN_TABLE).getLabel());
+   }
+
+
+
+   /*******************************************************************************
+    ** Existing runtime behavior remains unchanged by presentation metadata.
+    *******************************************************************************/
+   @Test
    void processChoosesOnceAndLoopsWithExactSymbology() throws Exception
    {
       RunProcessOutput setup = new RunProcessAction().execute(new RunProcessInput().withInputSource(com.kingsrook.qqq.backend.core.model.actions.tables.QInputSource.USER).withProcessName(EchoQBitProducer.PROCESS));
@@ -306,6 +326,93 @@ class EchoTest
          assertEquals("QRCODE", rows.getString("symbology"));
          assertEquals("qr", rows.getString("rendererSymbology"));
       }
+   }
+
+
+
+   /***************************************************************************
+    ** Rejection releases scanning without losing setup or retaining receipts.
+    ***************************************************************************/
+   @Test
+   void rejectedBarcodeKeepsSetupAndClearsReceipts() throws Exception
+   {
+      rejectQr = true;
+      RunProcessOutput setup = new RunProcessAction().execute(new RunProcessInput().withInputSource(com.kingsrook.qqq.backend.core.model.actions.tables.QInputSource.USER).withProcessName(EchoQBitProducer.PROCESS));
+      RunProcessOutput ready = new RunProcessAction().execute(resume(setup, "setup").withValue("printerId", "printer").withValue("mediaId", "4x6").withValue("templateId", 7).withValue("copies", 3));
+      for(int index = 0; index < 2; index++)
+      {
+         RunProcessInput wrong = resume(ready, "scan");
+         wrong.getValues().putAll(event("QRCODE", "synthetic-wrong-type"));
+         String rejectedEvent = wrong.getValueString("eventId");
+         RunProcessOutput rejected = new RunProcessAction().execute(wrong);
+         assertEquals(true, rejected.getValue("scanRejected"));
+         assertEquals(rejectedEvent, rejected.getValue("rejectedEventId"));
+         assertEquals(false, rejected.getValue("scanSaved"));
+         assertNull(rejected.getValue("acknowledgedEventId"));
+         assertNull(rejected.getValue("scanId"));
+         assertNull(rejected.getValue("printJobId"));
+         assertEquals(index, requests.size());
+         for(String field : List.of("echoRunId", "printerId", "mediaId", "templateId", "copies"))
+         {
+            assertEquals(ready.getValue(field), rejected.getValue(field));
+         }
+         ready = scan(rejected, "CODE128", "synthetic-valid");
+         assertEquals(true, ready.getValue("scanSaved"));
+         assertEquals(false, ready.getValue("scanRejected"));
+         assertNull(ready.getValue("rejectedEventId"));
+         assertNull(ready.getValue("rejectionMessage"));
+         assertEquals(index + 1, requests.size());
+      }
+   }
+
+
+
+   /***************************************************************************
+    ** Rejected replays never print; a won pin cannot be relabeled as rejection.
+    ***************************************************************************/
+   @Test
+   void rejectionCannotReleasePinnedWorkAndReplayRemainsRejected() throws Exception
+   {
+      rejectQr = true;
+      String run = config.service.start("printer", "4x6", 7, 3);
+      var wrong = captured("QRCODE", "synthetic-wrong-type");
+      assertThrows(EchoScanRejected.class, () -> config.service.print(run, wrong));
+      assertThrows(EchoScanRejected.class, () -> config.service.print(run, wrong));
+      assertTrue(requests.isEmpty());
+      var valid = captured("CODE128", "synthetic-valid");
+      var receipt = config.service.print(run, valid);
+      var store = new EchoStore(dataSource);
+      assertThrows(QException.class, () -> store.reject(run, receipt.scanId(), receipt.eventId()));
+      assertEquals(receipt, config.service.print(run, valid));
+      assertEquals(1, requests.size());
+      assertThrows(QException.class, () -> store.pin(wrong.get("scanId").toString(), acceptedPlans.get("echo:" + receipt.scanId())));
+   }
+
+
+
+   /***************************************************************************
+    ** Unsupported types and invalid GS1 return ready without losing setup.
+    ***************************************************************************/
+   @Test
+   void unsupportedAndInvalidGs1RecoverButUncertainWorkDoesNot() throws Exception
+   {
+      RunProcessOutput setup = new RunProcessAction().execute(new RunProcessInput().withInputSource(com.kingsrook.qqq.backend.core.model.actions.tables.QInputSource.USER).withProcessName(EchoQBitProducer.PROCESS));
+      RunProcessOutput ready = new RunProcessAction().execute(resume(setup, "setup").withValue("printerId", "printer").withValue("mediaId", "4x6").withValue("templateId", 7));
+      RunProcessOutput unsupported = scan(ready, "MAXICODE", "synthetic");
+      assertEquals(true, unsupported.getValue("scanRejected"));
+      RunProcessInput invalid = resume(unsupported, "scan");
+      invalid.getValues().putAll(event("CODE128", "invalid-gs1"));
+      invalid.addValue("aimIdentifier", "]C1");
+      invalid.addValue("rawDataBase64", java.util.Base64.getEncoder().encodeToString("invalid-gs1".getBytes(StandardCharsets.US_ASCII)));
+      RunProcessOutput rejected = new RunProcessAction().execute(invalid);
+      assertEquals(true, rejected.getValue("scanRejected"));
+      assertTrue(requests.isEmpty());
+      assertEquals(true, scan(rejected, "CODE128", "synthetic-valid").getValue("scanSaved"));
+      String run = ready.getValueString("echoRunId");
+      uncertain = true;
+      assertThrows(QException.class, () -> config.service.print(run, captured("CODE128", "uncertain")));
+      QException blocked = assertThrows(QException.class, () -> config.service.print(run, captured("MAXICODE", "unsupported")));
+      assertFalse(blocked instanceof EchoScanRejected);
    }
 
 
@@ -1481,6 +1588,13 @@ class EchoTest
       config.service.close(run);
       desktop("operator", true);
       assertEquals("000001", source(acceptedScan.scanId()).getValueString("barcode"));
+      var metadataInput = new com.kingsrook.qqq.backend.core.model.actions.metadata.ProcessMetaDataInput();
+      metadataInput.setProcessName(EchoQBitProducer.PROCESS);
+      var processView = new com.kingsrook.qqq.backend.core.actions.metadata.ProcessMetaDataAction().execute(metadataInput);
+      assertTrue(processView.getProcess().getHasPermission());
+      assertThrows(QException.class, () -> new RunProcessAction().execute(new RunProcessInput()
+         .withInputSource(com.kingsrook.qqq.backend.core.model.actions.tables.QInputSource.USER).withProcessName(EchoQBitProducer.PROCESS)));
+      assertThrows(QException.class, () -> config.service.begin(UUID.randomUUID().toString()));
       assertThrows(QException.class, () -> config.service.print(run, context));
       assertThrows(QException.class, () -> new EchoPermissions().checkPermissionsThrowing(
          new RunProcessInput().withProcessName(EchoQBitProducer.PROCESS), QContext.getQInstance().getProcess(EchoQBitProducer.PROCESS)));
@@ -1617,3 +1731,5 @@ class EchoTest
          "eventId", UUID.randomUUID().toString(), "capturedAt", "2026-11-01T17:00:00Z"));
    }
 }
+
+

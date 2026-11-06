@@ -111,7 +111,23 @@ class EchoHttpFixtureTest
          assertTrue(firstValues.getString("printJobId").startsWith("fixture-job-"));
          JSONObject retry = complete(form("/qqq/v1/processes/echoPrint/" + process + "/step/scan", scanner, firstEvent, true), EchoQBitProducer.PROCESS, scanner, true);
          assertEquals(firstValues.getString("printJobId"), retry.getJSONObject("values").getString("printJobId"));
+         JSONObject unsupported = event("MAXICODE");
+         JSONObject rejected = complete(form("/qqq/v1/processes/echoPrint/" + process + "/step/scan", scanner, unsupported, true), EchoQBitProducer.PROCESS, scanner, true);
+         assertEquals("scan", rejected.getString("nextStep"));
+         JSONObject rejection = rejected.getJSONObject("values");
+         assertTrue(rejection.getBoolean("scanRejected"));
+         assertFalse(rejection.getBoolean("scanSaved"));
+         assertEquals(unsupported.getString("eventId"), rejection.getString("rejectedEventId"));
+         assertFalse(rejection.getString("rejectionMessage").isBlank());
+         assertEquals(run, rejection.getString("echoRunId"));
+         for(String cleared : java.util.List.of("acknowledgedEventId", "scanId", "printJobId"))
+         {
+            assertTrue(rejection.isNull(cleared), "No prior positive receipt survives rejection.");
+         }
          JSONObject second = complete(form("/qqq/v1/processes/echoPrint/" + process + "/step/scan", scanner, event("QRCODE"), true), EchoQBitProducer.PROCESS, scanner, true);
+         assertFalse(second.getJSONObject("values").getBoolean("scanRejected"));
+         assertTrue(second.getJSONObject("values").isNull("rejectedEventId"));
+         assertTrue(second.getJSONObject("values").isNull("rejectionMessage"));
          assertEquals(run, second.getJSONObject("values").getString("echoRunId"));
          assertEquals("scan", second.getString("nextStep"));
          JSONArray scans = query(EchoQBitProducer.SCAN_TABLE, scanner);
