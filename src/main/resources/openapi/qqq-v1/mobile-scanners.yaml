@@ -170,11 +170,17 @@ components:
         \ APP_CONTENT, requiring foreground eligible app pixels. DEVICE_SCREEN requires\
         \ explicit per-session Android operator consent and may remain available in\
         \ background. False screenAvailable clears pixels and lease; changing mode\
-        \ invalidates old demand."
+        \ invalidates old demand. Optional manufacturer, model, osVersion and appVersion\
+        \ (1.6) refresh the enrolled device record when they differ, so later scans\
+        \ carry the installed software; omitted or blank values leave stored values\
+        \ unchanged."
       properties:
         appName:
           maxLength: 200
           nullable: true
+          type: "string"
+        appVersion:
+          maxLength: 200
           type: "string"
         captureBlockedReason:
           maxLength: 80
@@ -206,6 +212,15 @@ components:
           - "DISABLED"
           - "UNAVAILABLE"
           maxLength: 30
+          type: "string"
+        manufacturer:
+          maxLength: 200
+          type: "string"
+        model:
+          maxLength: 200
+          type: "string"
+        osVersion:
+          maxLength: 200
           type: "string"
         processInstanceId:
           maxLength: 200
@@ -686,7 +701,7 @@ info:
   description: "Native scanner devices, customer branding and SCANNER process widget\
     \ contract."
   title: "QQQ Middleware API extension: mobile-scanners"
-  version: "1.5.0"
+  version: "1.6.0"
 openapi: "3.0.3"
 paths:
   /qqq/v1/qbit/mobile-scanners/branding:
@@ -967,7 +982,9 @@ paths:
         \ display metadata never grants permissions. Ended sign-ins return 401 and\
         \ cannot start another mobile session. screenAvailable=false immediately removes\
         \ the retained frame. Lease duration is expiresAt minus serverTime, not the\
-        \ device clock."
+        \ device clock. Optional manufacturer, model, osVersion and appVersion refresh\
+        \ the enrolled device record when they differ (1.6); scans recorded afterwards\
+        \ carry the refreshed values."
       operationId: "mobileScannersSessionHeartbeat"
       parameters:
       - description: "Enrolled installation UUID"

@@ -66,7 +66,7 @@ class EchoHttpFixtureTest
             JSONObject item = (JSONObject) extension;
             if("mobile-scanners".equals(item.getString("name")))
             {
-               mobile15 = "1.5.0".equals(item.getString("version"));
+               mobile15 = item.getString("version").matches("1\\.([5-9]|[1-9][0-9]+)\\.[0-9]+");
             }
          }
          assertTrue(mobile15);
