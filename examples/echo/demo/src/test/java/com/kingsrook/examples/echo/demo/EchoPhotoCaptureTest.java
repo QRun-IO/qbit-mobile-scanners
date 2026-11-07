@@ -171,6 +171,9 @@ class EchoPhotoCaptureTest
             .filter(RecordFilesQBitConfig.class::isInstance).findFirst().orElseThrow();
          assertEquals(List.of(EchoQBitProducer.SCAN_TABLE, MobileTestData.ORDERS, MobileTestData.ITEMS, MobileTestData.EVENTS), config.getParentTables());
          assertEquals(Set.of("image/jpeg", "image/png"), config.getUploadConfiguration().limits().acceptedMediaTypes());
+         assertEquals(Boolean.FALSE, config.getQuarantineCapturedFiles(), "approved-device captures are admitted immediately");
+         assertEquals(Boolean.TRUE, config.getQuarantineNewFiles(), "every other origin keeps the quarantine default");
+         assertNull(config.getQuarantineGeneratedFiles(), "the generated-output policy is unchanged");
          assertTrue(config.getUploadConfiguration().createIdentityProvider() instanceof MobileCaptureIdentityProvider);
          assertTrue(config.getUploadConfiguration().createStorage() instanceof LocalStagingChunkStorage);
 
