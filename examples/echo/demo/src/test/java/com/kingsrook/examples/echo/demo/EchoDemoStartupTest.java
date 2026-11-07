@@ -179,6 +179,12 @@ class EchoDemoStartupTest
          assertFalse(scanner.hasPermission("printing_admin") || scanner.hasPermission("document-generation.publish"));
          assertTrue(admin.hasPermission("printing_admin") && admin.hasPermission("document-generation.publish"));
          assertFalse(stranger.hasPermission("echo.use") || stranger.hasPermission("printing_operator"));
+         assertTrue(admin.hasPermission("record-files.release"));
+         assertFalse(scanner.hasPermission("record-files.release") || stranger.hasPermission("record-files.release"));
+         assertFalse(admin.hasPermission("record-files.configure") || admin.hasPermission("record-files.review"));
+         // Revalidation keeps the role derived from the validated user, never widening or dropping it.
+         assertTrue(EchoDemoAuthentication.grant(instance, admin).hasPermission("record-files.release"));
+         assertFalse(EchoDemoAuthentication.grant(instance, scanner).hasPermission("record-files.release"));
 
          HttpResponse<String> version = send(port, "/printing/v1/version", null, null);
          assertEquals(200, version.statusCode());

@@ -78,6 +78,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -404,6 +405,58 @@ public class MobileRecordFilesIntegrationTest extends RecordFilesFixture
       assertFalse(receipt.toString().contains(scanner));
       assertFalse(receipt.toString().contains(deviceToken));
       Files.writeString(java.nio.file.Path.of("target", "mobile-upload-receipt.json"), receipt.toPrettyString());
+   }
+
+
+
+   /***************************************************************************
+    ** A host that sets quarantineCapturedFiles=false (and leaves quarantineNewFiles
+    ** true) makes only an approved device's camera item AVAILABLE. The device is
+    ** the one the real provider verified, an unapproved device is still refused,
+    ** an UPLOAD item stays QUARANTINED, and the permitted preview read returns the
+    ** exact retained bytes only for the AVAILABLE version. Requires the owner
+    ** version that contains withQuarantineCapturedFiles.
+    ***************************************************************************/
+   @Test
+   void approvedDeviceCameraPhotoIsAvailableOnlyWhenHostOptsIn() throws Exception
+   {
+      config.withQuarantineCapturedFiles(false);
+      assertTrue(config.getQuarantineNewFiles(), "the broad default stays quarantined");
+      String scanner = signIn("scanner");
+      String admin = signIn("admin");
+      enrollHttp(scanner);
+      assertEquals(403, send("POST", FILES + "/uploads", scanner, manifest(UUID.randomUUID().toString(), "CAMERA", "photo.jpg", "image/jpeg", CONTENT), true, Map.of()).statusCode(),
+         "an unapproved device cannot start a capture upload even with the host opt-in");
+      approveHttp(admin, "mobileDeviceApprove");
+      byte[] photo = {(byte) 0xFF, (byte) 0xD8, 9, 8, 7};
+      byte[] other = {4, 5, 6};
+      assertEquals("AVAILABLE", finalizeLifecycle(scanner, "CAMERA", "photo.jpg", "image/jpeg", photo));
+      assertEquals("QUARANTINED", finalizeLifecycle(scanner, "UPLOAD", "upload.jpg", "image/jpeg", other));
+      QContext.init(instance, authenticated(scanner));
+      var retained = files.listForRecord("document", "1");
+      assertEquals(2, retained.size());
+      var available = retained.stream().filter(file -> "AVAILABLE".equals(file.lifecycle())).findFirst().orElseThrow();
+      var quarantined = retained.stream().filter(file -> "QUARANTINED".equals(file.lifecycle())).findFirst().orElseThrow();
+      var reader = new com.kingsrook.qbits.recordfiles.api.RetainedContentReader(
+         new com.kingsrook.qbits.collaboration.attachments.AttachmentsService(collaboration, new DiskAttachmentStorage()));
+      var reference = reader.reference(available.id(), "preview-" + available.id());
+      assertArrayEquals(photo, reader.read(reference, 1024).bytes());
+      assertThrows(QException.class, () -> reader.reference(quarantined.id(), "preview-" + quarantined.id()));
+   }
+
+
+
+   /***************************************************************************
+    ** Create, upload one chunk and finalize one item; returns its commit lifecycle.
+    ***************************************************************************/
+   private String finalizeLifecycle(String scanner, String origin, String fileName, String mediaType, byte[] bytes) throws Exception
+   {
+      String request = UUID.randomUUID().toString();
+      String id = ok(send("POST", FILES + "/uploads", scanner, manifest(request, origin, fileName, mediaType, bytes), true, Map.of())).path("uploadId").asText();
+      ok(send("PUT", FILES + "/uploads/" + id + "/items/20000000-0000-0000-0000-000000000001/chunks/0", scanner, bytes, true,
+         Map.of("Content-Type", "application/octet-stream", "X-Chunk-SHA256", UploadManifest.hash(bytes))));
+      return ok(send("POST", FILES + "/uploads/" + id + "/finalize", scanner, null, true, Map.of("Idempotency-Key", request)))
+         .at("/receipt/items/0/lifecycleAtCommit").asText();
    }
 
 
@@ -823,9 +876,19 @@ public class MobileRecordFilesIntegrationTest extends RecordFilesFixture
     ***************************************************************************/
    private byte[] manifest(String request) throws Exception
    {
+      return manifest(request, "UPLOAD", "fixture.pdf", "application/pdf", CONTENT);
+   }
+
+
+
+   /***************************************************************************
+    ** The same manifest with a chosen client-declared origin and content.
+    ***************************************************************************/
+   private byte[] manifest(String request, String origin, String fileName, String mediaType, byte[] bytes) throws Exception
+   {
       return JSON.writeValueAsBytes(Map.of("requestId", request, "parent", Map.of("tableName", "document", "recordId", "1"),
-         "items", List.of(Map.of("itemId", "20000000-0000-0000-0000-000000000001", "position", 0, "fileName", "fixture.pdf", "declaredMediaType", "application/pdf",
-            "sizeBytes", CONTENT.length, "sha256", UploadManifest.hash(CONTENT), "origin", "UPLOAD"))));
+         "items", List.of(Map.of("itemId", "20000000-0000-0000-0000-000000000001", "position", 0, "fileName", fileName, "declaredMediaType", mediaType,
+            "sizeBytes", bytes.length, "sha256", UploadManifest.hash(bytes), "origin", origin))));
    }
 
 

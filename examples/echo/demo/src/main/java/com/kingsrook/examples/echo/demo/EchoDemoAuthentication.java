@@ -22,7 +22,10 @@ import com.kingsrook.qqq.backend.core.model.session.QSession;
 /*******************************************************************************
  ** The existing demo password/session validation plus exactly the grants the
  ** owners' source requires. The validated account selects the role, never a
- ** request field. Printing and Record Files administration is granted to no one.
+ ** request field. Only the fixed admin account receives Printing administration,
+ ** template configure/publish and Record Files release (so approved scanner photos
+ ** can be released through the normal audited process); the scanner receives none
+ ** of them, and no one receives Record Files configure or review rights.
  *******************************************************************************/
 public class EchoDemoAuthentication extends DemoAuthenticationModule
 {
@@ -40,9 +43,10 @@ public class EchoDemoAuthentication extends DemoAuthenticationModule
    /**
     ** Admin also gets Printing's own administrator permission, which its native
     ** device pairing/approval/setup processes require, and what is needed to
-    ** prepare and publish templates. The scanner never receives these.
+    ** prepare and publish templates, and Record Files release for approved
+    ** captured photos. The scanner never receives these.
     */
-   static final List<String> ADMIN_ADDITIONS = List.of("printing_admin", "document-generation.configure", "document-generation.publish");
+   static final List<String> ADMIN_ADDITIONS = List.of("printing_admin", "document-generation.configure", "document-generation.publish", "record-files.release");
 
    private static volatile String tenant;
 
