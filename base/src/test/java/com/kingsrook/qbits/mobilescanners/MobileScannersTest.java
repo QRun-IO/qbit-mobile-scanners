@@ -7,18 +7,26 @@ package com.kingsrook.qbits.mobilescanners;
 
 
 import java.io.Serializable;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import com.kingsrook.qqq.backend.core.actions.permissions.PermissionsHelper;
 import com.kingsrook.qqq.backend.core.actions.processes.RunProcessAction;
 import com.kingsrook.qqq.backend.core.actions.tables.GetAction;
@@ -43,12 +51,21 @@ import com.kingsrook.qqq.backend.core.model.metadata.QAuthenticationType;
 import com.kingsrook.qqq.backend.core.model.metadata.QInstance;
 import com.kingsrook.qqq.backend.core.model.metadata.authentication.AuthScope;
 import com.kingsrook.qqq.backend.core.model.metadata.authentication.QAuthenticationMetaData;
+import com.kingsrook.qqq.backend.core.model.metadata.code.QCodeReference;
 import com.kingsrook.qqq.backend.core.model.metadata.layout.QAppMetaData;
 import com.kingsrook.qqq.backend.core.model.session.QCredentialScope;
 import com.kingsrook.qqq.backend.core.model.session.QSession;
 import com.kingsrook.qqq.backend.core.model.session.QUser;
+import com.kingsrook.qqq.backend.core.modules.authentication.QSessionStoreHelper;
+import com.kingsrook.qqq.backend.core.modules.authentication.QSessionStoreProviderInterface;
+import com.kingsrook.qqq.backend.core.modules.authentication.QSessionStoreRegistry;
+import com.kingsrook.qqq.backend.core.modules.authentication.implementations.MockAuthenticationModule;
 import com.kingsrook.qqq.backend.module.rdbms.model.metadata.RDBMSBackendMetaData;
 import com.kingsrook.qqq.backend.module.rdbms.model.metadata.RDBMSTableBackendDetails;
+import com.kingsrook.qqq.middleware.javalin.specs.v1.LogoutSpecV1;
+import com.kingsrook.qqq.middleware.javalin.specs.v1.MiddlewareVersionV1;
+import io.javalin.Javalin;
+import io.javalin.apibuilder.ApiBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -202,6 +219,8 @@ class MobileScannersTest
    {
       MobilePermissions.REQUEST_DEVICE.remove();
       SessionMutator.hook = null;
+      QSessionStoreRegistry.getInstance().clear();
+      RecordingAuthenticationModule.LOGGED_OUT.clear();
       QContext.clear();
    }
 
@@ -1616,5 +1635,268 @@ class MobileScannersTest
    private Map<String, Serializable> scan()
    {
       return new HashMap<>(Map.of("eventId", UUID.randomUUID().toString(), "barcode", "00001234", "symbology", "CODE128", "scanSource", "datawedge", "capturedAt", "2026-10-29T12:00:00Z"));
+   }
+
+
+
+   /***************************************************************************
+    ** Mock authentication that records every core session the logout executor ends.
+    ***************************************************************************/
+   public static class RecordingAuthenticationModule extends MockAuthenticationModule
+   {
+      static final List<String> LOGGED_OUT = Collections.synchronizedList(new ArrayList<>());
+
+
+
+      /***************************************************************************
+       ** Provider logout removes the stored core session, as the OAuth2 module does.
+       ***************************************************************************/
+      @Override
+      public void logout(QInstance qInstance, String sessionUUID)
+      {
+         LOGGED_OUT.add(sessionUUID);
+         QSessionStoreHelper.removeSession(sessionUUID);
+      }
+   }
+
+
+
+   /***************************************************************************
+    ** In-memory core session store that records removals in order.
+    ***************************************************************************/
+   private static final class RecordingSessionStore implements QSessionStoreProviderInterface
+   {
+      private final Map<String, QSession> sessions = new ConcurrentHashMap<>();
+      private final List<String> removed = Collections.synchronizedList(new ArrayList<>());
+
+
+
+      /***************************************************************************
+       **
+       ***************************************************************************/
+      @Override
+      public void store(String sessionUuid, QSession session, Duration ttl)
+      {
+         sessions.put(sessionUuid, session);
+      }
+
+
+
+      /***************************************************************************
+       **
+       ***************************************************************************/
+      @Override
+      public Optional<QSession> load(String sessionUuid)
+      {
+         return Optional.ofNullable(sessions.get(sessionUuid));
+      }
+
+
+
+      /***************************************************************************
+       **
+       ***************************************************************************/
+      @Override
+      public void remove(String sessionUuid)
+      {
+         removed.add(sessionUuid);
+         sessions.remove(sessionUuid);
+      }
+
+
+
+      /***************************************************************************
+       **
+       ***************************************************************************/
+      @Override
+      public void touch(String sessionUuid)
+      {
+      }
+
+
+
+      /***************************************************************************
+       **
+       ***************************************************************************/
+      @Override
+      public Duration getDefaultTtl()
+      {
+         return Duration.ofHours(1);
+      }
+   }
+
+
+
+   /***************************************************************************
+    ** What the core logout handler found when it started handling one request.
+    ***************************************************************************/
+   private record CoreLogoutObservation(boolean coreSessionPresent, int removalsBefore, int logoutsBefore)
+   {
+   }
+
+
+
+   /***************************************************************************
+    ** Install the recording authentication module and core session store.
+    ***************************************************************************/
+   private void recordCoreLogouts(RecordingSessionStore store)
+   {
+      instance.registerAuthenticationProvider(AuthScope.instanceDefault(), new QAuthenticationMetaData().withName("recording")
+         .withType(QAuthenticationType.CUSTOM).withModuleCodeReference(new QCodeReference(RecordingAuthenticationModule.class)));
+      QSessionStoreRegistry.getInstance().register(store);
+   }
+
+
+
+   /***************************************************************************
+    ** The real route chain: scanner pre-handler, an observer, then core LogoutSpecV1.
+    ***************************************************************************/
+   private Javalin logoutServer(RecordingSessionStore store, List<CoreLogoutObservation> observations)
+   {
+      recordCoreLogouts(store);
+      MobileScannersRouteProvider provider = new MobileScannersRouteProvider(instance);
+      return Javalin.create(config ->
+      {
+         config.jetty.host = "127.0.0.1";
+         config.routes.apiBuilder(provider.getJavalinEndpointGroup());
+         config.routes.apiBuilder(() ->
+         {
+            ApiBuilder.before("/qqq/v1/logout", context -> observations.add(new CoreLogoutObservation(
+               store.load(context.cookie("sessionUUID")).isPresent(), store.removed.size(), RecordingAuthenticationModule.LOGGED_OUT.size())));
+            LogoutSpecV1 logout = new LogoutSpecV1();
+            logout.setQInstance(instance);
+            logout.defineRoute(new MiddlewareVersionV1(), "v1");
+         });
+      }).start(0);
+   }
+
+
+
+   /***************************************************************************
+    ** POST the core logout with the given session cookie.
+    ***************************************************************************/
+   private HttpResponse<String> postLogout(Javalin server, String uuid, String body) throws Exception
+   {
+      HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.port() + "/qqq/v1/logout"))
+         .timeout(Duration.ofSeconds(10)).header("Cookie", "sessionUUID=" + uuid).header("Content-Type", "application/json")
+         .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+      return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+   }
+
+
+
+   /***************************************************************************
+    ** Start an active heartbeat session whose core session is in the store.
+    ***************************************************************************/
+   private String activeSession(RecordingSessionStore store) throws Exception
+   {
+      bind(approvedDevice());
+      String sessionId = (String) MobileSessionService.heartbeat(Map.of("foreground", true, "screenAvailable", true)).get("sessionId");
+      store.store(scanner.getUuid(), scanner, Duration.ofHours(1));
+      assertEquals("ACTIVE", MobileService.get(MobileScannersQBitProducer.SESSION, sessionId).getValueString("status"));
+      return sessionId;
+   }
+
+
+
+   /***************************************************************************
+    ** Provider sign-out: the pre-handler tombstones the row but leaves the core
+    ** session to the core handler, which prepares native logout data before
+    ** ending it. Previously the pre-handler ended the core session first.
+    ***************************************************************************/
+   @Test
+   void coreLogoutWithNativeLogoutKeepsCoreSessionUntilCoreHandlerRuns() throws Exception
+   {
+      RecordingSessionStore store = new RecordingSessionStore();
+      List<CoreLogoutObservation> observations = Collections.synchronizedList(new ArrayList<>());
+      Javalin server = logoutServer(store, observations);
+      try
+      {
+         String sessionId = activeSession(store);
+         var response = postLogout(server, scanner.getUuid(), "{\"nativeLogout\":{\"postLogoutRedirectUri\":\"qqq-mobile://logout\"}}");
+         assertEquals(200, response.statusCode());
+         assertEquals(1, observations.size());
+         assertTrue(observations.getFirst().coreSessionPresent(), "the pre-handler must not remove the core session");
+         assertEquals(0, observations.getFirst().removalsBefore());
+         assertEquals(0, observations.getFirst().logoutsBefore());
+         assertEquals(List.of(scanner.getUuid()), RecordingAuthenticationModule.LOGGED_OUT);
+         assertEquals(List.of(scanner.getUuid()), store.removed);
+         assertTrue(store.load(scanner.getUuid()).isEmpty());
+         QRecord session = MobileService.get(MobileScannersQBitProducer.SESSION, sessionId);
+         assertEquals("ENDED", session.getValueString("status"));
+         assertEquals("SIGN_OUT", session.getValueString("endReason"));
+         assertEquals("DELEGATED", session.getValueString("authCleanupStatus"));
+         assertNotNull(session.getValueInstant("authCleanupAt"));
+         assertNotNull(session.getValueInstant("endedAt"));
+         assertFalse(session.getValueBoolean("screenAvailable"));
+         assertFalse(session.getValueBoolean("foreground"));
+         assertThrows(QException.class, MobileSessionService::requireNotEnded);
+      }
+      finally
+      {
+         server.stop();
+      }
+   }
+
+
+
+   /***************************************************************************
+    ** Ending the current session directly still runs the core logout itself.
+    ***************************************************************************/
+   @Test
+   void endCurrentStillPerformsCoreLogout() throws Exception
+   {
+      RecordingSessionStore store = new RecordingSessionStore();
+      recordCoreLogouts(store);
+      String sessionId = activeSession(store);
+      Map<String, Object> ended = MobileSessionService.endCurrent(Map.of("reason", "SIGN_OUT"));
+      assertEquals(sessionId, ended.get("sessionId"));
+      assertEquals("ENDED", ended.get("status"));
+      assertEquals(List.of(scanner.getUuid()), RecordingAuthenticationModule.LOGGED_OUT);
+      // The provider logout and the service's own removal both clear the store; neither is skipped.
+      assertEquals(List.of(scanner.getUuid(), scanner.getUuid()), store.removed);
+      assertTrue(store.load(scanner.getUuid()).isEmpty());
+      QRecord session = MobileService.get(MobileScannersQBitProducer.SESSION, sessionId);
+      assertEquals("SIGN_OUT", session.getValueString("endReason"));
+      assertEquals("REQUESTED", session.getValueString("authCleanupStatus"));
+      assertNotNull(session.getValueInstant("authCleanupAt"));
+      assertThrows(QException.class, MobileSessionService::requireNotEnded);
+   }
+
+
+
+   /***************************************************************************
+    ** Ordinary logout ends the mobile row and the core session exactly once, and
+    ** an unbound cookie still reaches the core handler.
+    ***************************************************************************/
+   @Test
+   void plainCoreLogoutEndsMobileRowAndCoreSessionOnce() throws Exception
+   {
+      RecordingSessionStore store = new RecordingSessionStore();
+      List<CoreLogoutObservation> observations = Collections.synchronizedList(new ArrayList<>());
+      Javalin server = logoutServer(store, observations);
+      try
+      {
+         String sessionId = activeSession(store);
+         var response = postLogout(server, scanner.getUuid(), "");
+         assertEquals(200, response.statusCode());
+         assertTrue(observations.getFirst().coreSessionPresent());
+         assertEquals(List.of(scanner.getUuid()), RecordingAuthenticationModule.LOGGED_OUT);
+         assertEquals(List.of(scanner.getUuid()), store.removed);
+         QRecord session = MobileService.get(MobileScannersQBitProducer.SESSION, sessionId);
+         assertEquals("ENDED", session.getValueString("status"));
+         assertEquals("SIGN_OUT", session.getValueString("endReason"));
+         assertEquals("DELEGATED", session.getValueString("authCleanupStatus"));
+         assertThrows(QException.class, MobileSessionService::requireNotEnded);
+
+         String unbound = UUID.randomUUID().toString();
+         assertEquals(200, postLogout(server, unbound, "").statusCode());
+         assertEquals(List.of(scanner.getUuid(), unbound), RecordingAuthenticationModule.LOGGED_OUT);
+         assertEquals("DELEGATED", MobileService.get(MobileScannersQBitProducer.SESSION, sessionId).getValueString("authCleanupStatus"));
+      }
+      finally
+      {
+         server.stop();
+      }
    }
 }
