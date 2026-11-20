@@ -1611,6 +1611,162 @@ class MobileScannersTest
 
 
    /***************************************************************************
+    ** Every table the producer declares carries the two standard dates.
+    ***************************************************************************/
+   @Test
+   void everyDeclaredTableHasStandardDates()
+   {
+      assertFalse(instance.getTables().isEmpty());
+      for(var table : instance.getTables().values())
+      {
+         var created = table.getField("createDate");
+         var modified = table.getField("modifyDate");
+         assertEquals(com.kingsrook.qqq.backend.core.model.metadata.fields.QFieldType.DATE_TIME, created.getType(), table.getName());
+         assertEquals(com.kingsrook.qqq.backend.core.model.metadata.fields.QFieldType.DATE_TIME, modified.getType(), table.getName());
+         assertFalse(created.getIsEditable(), table.getName());
+         assertFalse(modified.getIsEditable(), table.getName());
+         assertTrue(created.getBehaviors().contains(com.kingsrook.qqq.backend.core.model.metadata.fields.DynamicDefaultValueBehavior.CREATE_DATE), table.getName());
+         assertTrue(modified.getBehaviors().contains(com.kingsrook.qqq.backend.core.model.metadata.fields.DynamicDefaultValueBehavior.MODIFY_DATE), table.getName());
+      }
+   }
+
+
+
+   /***************************************************************************
+    ** The shipped schema creates both columns on every declared table.
+    ***************************************************************************/
+   @Test
+   void shippedSchemaHasStandardDateColumns() throws Exception
+   {
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword))
+      {
+         for(String table : instance.getTables().keySet())
+         {
+            connection.createStatement().executeQuery(q("SELECT createDate, modifyDate FROM " + table + " WHERE 1 = 0")).close();
+         }
+      }
+   }
+
+
+
+   /***************************************************************************
+    ** The QBit's own writes (enrollment, approval, session, heartbeat, scan) all go through QQQ's
+    ** insert and update actions: inserts set both dates, updates move modifyDate and keep createDate.
+    ***************************************************************************/
+   @Test
+   void qbitWritePathsMaintainStandardDates() throws Exception
+   {
+      String device = approvedDevice();
+      java.time.Instant deviceCreated = date("mobileDevice", "createDate", device);
+      java.time.Instant deviceModified = date("mobileDevice", "modifyDate", device);
+      assertNotNull(deviceCreated);
+      assertNotNull(date("mobileDeviceCredential", "createDate", device));
+      assertNotNull(date("mobileDeviceCredential", "modifyDate", device));
+      assertFalse(deviceModified.isBefore(deviceCreated));
+
+      Thread.sleep(50);
+      bind(device);
+      String sessionId = (String) MobileSessionService.heartbeat(Map.of("foreground", true, "screenAvailable", false)).get("sessionId");
+      java.time.Instant sessionCreated = date("mobileSession", "createDate", sessionId);
+      java.time.Instant sessionModified = date("mobileSession", "modifyDate", sessionId);
+      assertNotNull(sessionCreated);
+      assertNotNull(sessionModified);
+      assertNotNull(date("mobileSessionBinding", "createDate", sessionBindingId(sessionId)));
+      assertNotNull(date("mobileSessionBinding", "modifyDate", sessionBindingId(sessionId)));
+      assertEquals(deviceCreated, date("mobileDevice", "createDate", device));
+      assertTrue(date("mobileDevice", "modifyDate", device).isAfter(deviceModified), "heartbeat moves the device modifyDate");
+
+      Thread.sleep(50);
+      MobileSessionService.heartbeat(Map.of("foreground", false, "screenAvailable", false));
+      assertEquals(sessionCreated, date("mobileSession", "createDate", sessionId));
+      assertTrue(date("mobileSession", "modifyDate", sessionId).isAfter(sessionModified), "heartbeat moves the session modifyDate");
+
+      Thread.sleep(50);
+      java.time.Instant beforeEdit = date("mobileDevice", "modifyDate", device);
+      QSession bound = QContext.getQSession();
+      QContext.init(instance, admin);
+      var edited = new UpdateAction().execute(new UpdateInput().withTableName(MobileScannersQBitProducer.DEVICE)
+         .withRecord(new QRecord().withValue("id", device).withValue("displayName", "Dock scanner").withValue("createDate", java.time.Instant.parse("2001-01-01T00:00:00Z"))));
+      assertTrue(edited.getRecords().getFirst().getErrors() == null || edited.getRecords().getFirst().getErrors().isEmpty());
+      QContext.init(instance, bound);
+      assertEquals(deviceCreated, date("mobileDevice", "createDate", device), "an edit cannot change createDate");
+      assertTrue(date("mobileDevice", "modifyDate", device).isAfter(beforeEdit), "an edit moves modifyDate");
+
+      QRecord scan = MobileService.capture(scan());
+      String scanId = scan.getValueString("id");
+      assertNotNull(date("mobileScan", "createDate", scanId));
+      assertNotNull(date("mobileScan", "modifyDate", scanId));
+      assertTrue(java.time.Duration.between(date("mobileScan", "createDate", scanId), date("mobileScan", "modifyDate", scanId)).abs().getSeconds() < 1);
+   }
+
+
+
+   /***************************************************************************
+    ** Upgrading a database made before the dates existed fills old rows from the table's own times.
+    ***************************************************************************/
+   @Test
+   void schemaBackfillsRowsWrittenBeforeTheDatesExisted() throws Exception
+   {
+      org.junit.jupiter.api.Assumptions.assumeFalse(pg, "the backfill is exercised on H2 here");
+      String device = approvedDevice();
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword))
+      {
+         connection.createStatement().executeUpdate("UPDATE mobileDevice SET createDate = NULL, modifyDate = NULL WHERE id = '" + device + "'");
+         String schema = new String(getClass().getResourceAsStream(schemaResource).readAllBytes(), StandardCharsets.UTF_8);
+         for(String statement : schema.split(";"))
+         {
+            if(!statement.isBlank())
+            {
+               connection.createStatement().execute(statement);
+            }
+         }
+      }
+      QRecord stored = MobileService.get(MobileScannersQBitProducer.DEVICE, device);
+      assertEquals(stored.getValueInstant("enrolledAt"), stored.getValueInstant("createDate"));
+      assertNotNull(stored.getValueInstant("modifyDate"));
+   }
+
+
+
+   /***************************************************************************
+    ** Read one date column straight from the database (credential tables cannot be read through QQQ).
+    ***************************************************************************/
+   private java.time.Instant date(String table, String column, String id) throws Exception
+   {
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword);
+         var statement = connection.prepareStatement(q("SELECT " + column + " FROM " + table + " WHERE id = ?")))
+      {
+         statement.setString(1, id);
+         try(var results = statement.executeQuery())
+         {
+            assertTrue(results.next(), table + " row " + id);
+            return (results.getTimestamp(1) == null ? null : results.getTimestamp(1).toInstant());
+         }
+      }
+   }
+
+
+
+   /***************************************************************************
+    ** The private binding row that belongs to a session.
+    ***************************************************************************/
+   private String sessionBindingId(String sessionId) throws Exception
+   {
+      try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword);
+         var statement = connection.prepareStatement(q("SELECT id FROM mobileSessionBinding WHERE sessionId = ?")))
+      {
+         statement.setString(1, sessionId);
+         try(var results = statement.executeQuery())
+         {
+            assertTrue(results.next());
+            return (results.getString(1));
+         }
+      }
+   }
+
+
+
+   /***************************************************************************
     ** Distinct event ID for each physical scan.
     ***************************************************************************/
    private Map<String, Serializable> scan()

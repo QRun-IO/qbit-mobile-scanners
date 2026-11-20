@@ -90,3 +90,39 @@ CREATE TABLE IF NOT EXISTS "mobileSessionBinding" (
    "sessionId" VARCHAR(36) NOT NULL UNIQUE REFERENCES "mobileSession"(id),
    "coreSessionUuid" VARCHAR(200) NOT NULL
 );
+
+-- Standard create and modify dates on every table (also the upgrade for databases made by an earlier release). Nullable with a
+-- default of now(), so a previous release that does not write them keeps working while it runs against the same database.
+-- ADD COLUMN without a default and SET DEFAULT are catalog-only changes: no table rewrite. The two UPDATE statements per table
+-- then fill existing rows with the table's own creation time where it has one, else the time of this migration (they touch no
+-- rows on a fresh install, and a large mobileScan may be filled in batches instead).
+ALTER TABLE "mobileDevice" ADD COLUMN IF NOT EXISTS "createDate" TIMESTAMP WITH TIME ZONE;
+ALTER TABLE "mobileDevice" ADD COLUMN IF NOT EXISTS "modifyDate" TIMESTAMP WITH TIME ZONE;
+ALTER TABLE "mobileDevice" ALTER COLUMN "createDate" SET DEFAULT now();
+ALTER TABLE "mobileDevice" ALTER COLUMN "modifyDate" SET DEFAULT now();
+UPDATE "mobileDevice" SET "createDate" = "enrolledAt" WHERE "createDate" IS NULL;
+UPDATE "mobileDevice" SET "modifyDate" = COALESCE("lastSeenAt", "enrolledAt") WHERE "modifyDate" IS NULL;
+ALTER TABLE "mobileDeviceCredential" ADD COLUMN IF NOT EXISTS "createDate" TIMESTAMP WITH TIME ZONE;
+ALTER TABLE "mobileDeviceCredential" ADD COLUMN IF NOT EXISTS "modifyDate" TIMESTAMP WITH TIME ZONE;
+ALTER TABLE "mobileDeviceCredential" ALTER COLUMN "createDate" SET DEFAULT now();
+ALTER TABLE "mobileDeviceCredential" ALTER COLUMN "modifyDate" SET DEFAULT now();
+UPDATE "mobileDeviceCredential" SET "createDate" = now() WHERE "createDate" IS NULL;
+UPDATE "mobileDeviceCredential" SET "modifyDate" = "createDate" WHERE "modifyDate" IS NULL;
+ALTER TABLE "mobileScan" ADD COLUMN IF NOT EXISTS "createDate" TIMESTAMP WITH TIME ZONE;
+ALTER TABLE "mobileScan" ADD COLUMN IF NOT EXISTS "modifyDate" TIMESTAMP WITH TIME ZONE;
+ALTER TABLE "mobileScan" ALTER COLUMN "createDate" SET DEFAULT now();
+ALTER TABLE "mobileScan" ALTER COLUMN "modifyDate" SET DEFAULT now();
+UPDATE "mobileScan" SET "createDate" = "receivedAt" WHERE "createDate" IS NULL;
+UPDATE "mobileScan" SET "modifyDate" = "receivedAt" WHERE "modifyDate" IS NULL;
+ALTER TABLE "mobileSession" ADD COLUMN IF NOT EXISTS "createDate" TIMESTAMP WITH TIME ZONE;
+ALTER TABLE "mobileSession" ADD COLUMN IF NOT EXISTS "modifyDate" TIMESTAMP WITH TIME ZONE;
+ALTER TABLE "mobileSession" ALTER COLUMN "createDate" SET DEFAULT now();
+ALTER TABLE "mobileSession" ALTER COLUMN "modifyDate" SET DEFAULT now();
+UPDATE "mobileSession" SET "createDate" = "startedAt" WHERE "createDate" IS NULL;
+UPDATE "mobileSession" SET "modifyDate" = COALESCE("endedAt", "lastSeenAt", "startedAt") WHERE "modifyDate" IS NULL;
+ALTER TABLE "mobileSessionBinding" ADD COLUMN IF NOT EXISTS "createDate" TIMESTAMP WITH TIME ZONE;
+ALTER TABLE "mobileSessionBinding" ADD COLUMN IF NOT EXISTS "modifyDate" TIMESTAMP WITH TIME ZONE;
+ALTER TABLE "mobileSessionBinding" ALTER COLUMN "createDate" SET DEFAULT now();
+ALTER TABLE "mobileSessionBinding" ALTER COLUMN "modifyDate" SET DEFAULT now();
+UPDATE "mobileSessionBinding" SET "createDate" = now() WHERE "createDate" IS NULL;
+UPDATE "mobileSessionBinding" SET "modifyDate" = "createDate" WHERE "modifyDate" IS NULL;
