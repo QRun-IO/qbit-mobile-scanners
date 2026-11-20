@@ -77,3 +77,35 @@ ALTER TABLE mobileScan ALTER COLUMN receivedAt TIMESTAMP;
 -- Extension 1.5 optional exact capture metadata. NULL means absent for historical rows, older clients and manual entry.
 ALTER TABLE mobileScan ADD COLUMN IF NOT EXISTS aimIdentifier VARCHAR(3);
 ALTER TABLE mobileScan ADD COLUMN IF NOT EXISTS rawDataBase64 VARCHAR(10924);
+-- Standard create and modify dates on every table. Nullable with a default of the current time, so a previous release
+-- that does not write them keeps working. Existing rows get the table's own creation time where it has one, else now.
+ALTER TABLE mobileDevice ADD COLUMN IF NOT EXISTS createDate TIMESTAMP;
+ALTER TABLE mobileDevice ADD COLUMN IF NOT EXISTS modifyDate TIMESTAMP;
+ALTER TABLE mobileDevice ALTER COLUMN createDate SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mobileDevice ALTER COLUMN modifyDate SET DEFAULT CURRENT_TIMESTAMP;
+UPDATE mobileDevice SET createDate = enrolledAt WHERE createDate IS NULL;
+UPDATE mobileDevice SET modifyDate = COALESCE(lastSeenAt, enrolledAt) WHERE modifyDate IS NULL;
+ALTER TABLE mobileDeviceCredential ADD COLUMN IF NOT EXISTS createDate TIMESTAMP;
+ALTER TABLE mobileDeviceCredential ADD COLUMN IF NOT EXISTS modifyDate TIMESTAMP;
+ALTER TABLE mobileDeviceCredential ALTER COLUMN createDate SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mobileDeviceCredential ALTER COLUMN modifyDate SET DEFAULT CURRENT_TIMESTAMP;
+UPDATE mobileDeviceCredential SET createDate = CURRENT_TIMESTAMP WHERE createDate IS NULL;
+UPDATE mobileDeviceCredential SET modifyDate = createDate WHERE modifyDate IS NULL;
+ALTER TABLE mobileScan ADD COLUMN IF NOT EXISTS createDate TIMESTAMP;
+ALTER TABLE mobileScan ADD COLUMN IF NOT EXISTS modifyDate TIMESTAMP;
+ALTER TABLE mobileScan ALTER COLUMN createDate SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mobileScan ALTER COLUMN modifyDate SET DEFAULT CURRENT_TIMESTAMP;
+UPDATE mobileScan SET createDate = receivedAt WHERE createDate IS NULL;
+UPDATE mobileScan SET modifyDate = receivedAt WHERE modifyDate IS NULL;
+ALTER TABLE mobileSession ADD COLUMN IF NOT EXISTS createDate TIMESTAMP;
+ALTER TABLE mobileSession ADD COLUMN IF NOT EXISTS modifyDate TIMESTAMP;
+ALTER TABLE mobileSession ALTER COLUMN createDate SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mobileSession ALTER COLUMN modifyDate SET DEFAULT CURRENT_TIMESTAMP;
+UPDATE mobileSession SET createDate = startedAt WHERE createDate IS NULL;
+UPDATE mobileSession SET modifyDate = COALESCE(endedAt, lastSeenAt, startedAt) WHERE modifyDate IS NULL;
+ALTER TABLE mobileSessionBinding ADD COLUMN IF NOT EXISTS createDate TIMESTAMP;
+ALTER TABLE mobileSessionBinding ADD COLUMN IF NOT EXISTS modifyDate TIMESTAMP;
+ALTER TABLE mobileSessionBinding ALTER COLUMN createDate SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE mobileSessionBinding ALTER COLUMN modifyDate SET DEFAULT CURRENT_TIMESTAMP;
+UPDATE mobileSessionBinding SET createDate = CURRENT_TIMESTAMP WHERE createDate IS NULL;
+UPDATE mobileSessionBinding SET modifyDate = createDate WHERE modifyDate IS NULL;
