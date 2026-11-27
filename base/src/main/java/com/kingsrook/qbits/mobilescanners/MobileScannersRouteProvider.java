@@ -117,6 +117,8 @@ public class MobileScannersRouteProvider implements QJavalinRouteProviderInterfa
       {
          try
          {
+            // Tombstone only: the core handler that follows still owns the provider logout
+            // (including native logout data, which needs the core session intact) and session removal.
             ExecutorSessionUtils.setupSession(context, instance);
             MobileSessionService.recordLogout();
          }
