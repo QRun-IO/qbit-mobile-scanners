@@ -6,7 +6,7 @@
    <parent>
       <groupId>com.kingsrook</groupId>
       <artifactId>qbit-build-parent</artifactId>
-      <version>2.2.1</version>
+      <version>2.3.0-RC.1</version>
       <relativePath />
    </parent>
    <groupId>com.kingsrook.qbits</groupId>
@@ -37,7 +37,7 @@
       <revision>0.6.0-SNAPSHOT</revision>
       <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
       <maven.compiler.release>21</maven.compiler.release>
-      <qqq.version>4.1.0-RC.26</qqq.version>
+      <qqq.version>4.1.0-RC.40</qqq.version>
    </properties>
    <!-- Every published module, so one root deploy builds every GAV. demo/ and examples/ are runnable demonstrations with their own coordinates and are intentionally
         not part of this reactor. Build a subset with -pl <module> -am. -->
