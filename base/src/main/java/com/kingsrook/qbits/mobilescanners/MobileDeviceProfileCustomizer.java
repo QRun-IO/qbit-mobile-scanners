@@ -47,6 +47,16 @@ public class MobileDeviceProfileCustomizer extends AbstractPreUpdateCustomizer
          }
          for(String key : new ArrayList<>(record.getValues().keySet()))
          {
+            if("modifyDate".equals(key))
+            {
+               // QQQ has already stamped the modify date for this update; it is server-maintained, not an edit.
+               continue;
+            }
+            if("createDate".equals(key))
+            {
+               record.getValues().remove(key);
+               continue;
+            }
             if(!"id".equals(key) && !EDITABLE.contains(key))
             {
                if(!Objects.equals(record.getValue(key), stored.getValue(key)))

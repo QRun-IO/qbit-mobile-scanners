@@ -12,6 +12,7 @@ import com.kingsrook.qqq.backend.core.exceptions.QException;
 import com.kingsrook.qqq.backend.core.model.metadata.QInstance;
 import com.kingsrook.qqq.backend.core.model.metadata.code.QCodeReference;
 import com.kingsrook.qqq.backend.core.model.metadata.dashboard.QWidgetMetaData;
+import com.kingsrook.qqq.backend.core.model.metadata.fields.DynamicDefaultValueBehavior;
 import com.kingsrook.qqq.backend.core.model.metadata.fields.QFieldMetaData;
 import com.kingsrook.qqq.backend.core.model.metadata.fields.QFieldType;
 import com.kingsrook.qqq.backend.core.model.metadata.layout.QAppMetaData;
@@ -92,8 +93,9 @@ public class MobileScannersQBitProducer implements QBitProducer
          field.setIsEditable(List.of("shortName", "displayName", "description").contains(field.getName()));
       }
       device.getField("status").setLabel("Approval Status");
+      withStandardDates(device);
       instance.addTable(device);
-      instance.addTable(table(CREDENTIAL, "Device Credentials", 36).withField(text("tokenHash", 64).withIsHidden(true).withIsSensitive(true)));
+      instance.addTable(withStandardDates(table(CREDENTIAL, "Device Credentials", 36).withField(text("tokenHash", 64).withIsHidden(true).withIsSensitive(true))));
       QTableMetaData scan = table(SCAN, "Barcode Scans", 64);
       for(String field : List.of("deviceId", "eventId", "userId", "appId", "processName", "symbology", "scanSource", "manufacturer", "model", "osVersion", "appVersion"))
       {
@@ -101,7 +103,7 @@ public class MobileScannersQBitProducer implements QBitProducer
       }
       scan.withField(text("barcode", 4096)).withField(time("capturedAt")).withField(time("receivedAt"));
       scan.withField(text("aimIdentifier", MobileService.AIM_IDENTIFIER_LENGTH)).withField(text("rawDataBase64", MobileService.RAW_DATA_MAXIMUM_CHARACTERS));
-      instance.addTable(scan);
+      instance.addTable(withStandardDates(scan));
       MobileSessionMetadata.register(instance, config.getBackendName());
       instance.addWidget(new QWidgetMetaData().withName(WIDGET).withLabel("Scan a barcode").withType("composite")
          .withCodeReference(new QCodeReference(MobileScannerWidget.class)).withPermissionRules(rules()));
@@ -162,6 +164,18 @@ public class MobileScannersQBitProducer implements QBitProducer
    private static QFieldMetaData text(String name, int length)
    {
       return new QFieldMetaData(name, QFieldType.STRING).withMaxLength(length);
+   }
+
+
+
+   /***************************************************************************
+    ** Every table carries QQQ-maintained create and modify dates, never editable.
+    ***************************************************************************/
+   static QTableMetaData withStandardDates(QTableMetaData table)
+   {
+      return (table
+         .withField(new QFieldMetaData("createDate", QFieldType.DATE_TIME).withIsEditable(false).withBehavior(DynamicDefaultValueBehavior.CREATE_DATE))
+         .withField(new QFieldMetaData("modifyDate", QFieldType.DATE_TIME).withIsEditable(false).withBehavior(DynamicDefaultValueBehavior.MODIFY_DATE)));
    }
 
 
