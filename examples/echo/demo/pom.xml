@@ -21,10 +21,10 @@
       <echo.version>0.1.0-SNAPSHOT</echo.version>
       <generation.version>1.1.0-RC.1</generation.version>
       <renderer.version>${generation.version}</renderer.version>
-      <printing.version>1.2.0-RC.1</printing.version>
-      <recordfiles.version>0.4.0-RC.1</recordfiles.version>
+      <printing.version>1.2.0-RC.7</printing.version>
+      <recordfiles.version>0.4.0-RC.3</recordfiles.version>
       <mobilerecordfiles.version>0.1.0-SNAPSHOT</mobilerecordfiles.version>
-      <collaboration.version>1.2.0-RC.1</collaboration.version>
+      <collaboration.version>1.2.0-RC.6</collaboration.version>
    </properties>
    <dependencyManagement><dependencies>
       <dependency><groupId>com.kingsrook.qqq</groupId><artifactId>qqq-bom-pom</artifactId><version>${qqq.version}</version><type>pom</type><scope>import</scope></dependency>
