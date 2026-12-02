@@ -219,13 +219,16 @@ final class MobileSessionService
 
    /***************************************************************************
     ** Standard logout remains usable by clients that predate session telemetry.
+    ** The core /qqq/v1/logout handler that follows prepares any native provider
+    ** logout data from the still-valid core session and then ends it, so the
+    ** tombstone is recorded here without running that logout a second time.
     ***************************************************************************/
    static void recordLogout() throws QException
    {
       QRecord binding = MobileService.get(MobileScannersQBitProducer.SESSION_BINDING, MobileService.hash(authenticatedUuid()));
       if(binding != null)
       {
-         end(binding.getValueString("sessionId"), "SIGN_OUT", false);
+         end(binding.getValueString("sessionId"), "SIGN_OUT", false, true);
       }
    }
 
@@ -235,6 +238,17 @@ final class MobileSessionService
     ** Persist the tombstone before calling provider cleanup; never trust a no-op.
     ***************************************************************************/
    static Instant end(String id, String reason, boolean administrator) throws QException
+   {
+      return end(id, reason, administrator, false);
+   }
+
+
+
+   /***************************************************************************
+    ** With coreLogoutFollows, the request's own core logout handler owns the
+    ** provider logout and session removal: the status becomes DELEGATED.
+    ***************************************************************************/
+   private static Instant end(String id, String reason, boolean administrator, boolean coreLogoutFollows) throws QException
    {
       synchronized(current())
       {
@@ -263,10 +277,13 @@ final class MobileSessionService
          current().screens.remove(id);
          if(binding != null)
          {
-            String coreUuid = binding.getValueString("coreSessionUuid");
-            if(MobileService.TRANSACTION.get() == null)
+            if(coreLogoutFollows)
             {
-               cleanupAuthentication(id, coreUuid);
+               update(new QRecord().withValue("id", id).withValue("authCleanupStatus", "DELEGATED").withValue("authCleanupAt", Instant.now()));
+            }
+            else if(MobileService.TRANSACTION.get() == null)
+            {
+               cleanupAuthentication(id, binding.getValueString("coreSessionUuid"));
             }
          }
          return endedAt;
