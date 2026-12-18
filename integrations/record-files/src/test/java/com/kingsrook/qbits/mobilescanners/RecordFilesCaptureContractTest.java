@@ -6,11 +6,17 @@
 package com.kingsrook.qbits.mobilescanners;
 
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kingsrook.qbits.mobilescanners.recordfiles.MobileRecordFilesContract;
 import com.kingsrook.qbits.mobilescanners.recordfiles.RecordFilesCaptureWidgetData;
+import com.kingsrook.qqq.backend.core.model.metadata.QInstance;
+import com.kingsrook.qqq.middleware.javalin.specs.extensions.MiddlewareSpecExtensionsMetaData;
+import com.kingsrook.qqq.middleware.javalin.specs.v1.MiddlewareVersionV1;
+import com.kingsrook.qqq.middleware.javalin.tools.UiApiContract;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -23,6 +29,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RecordFilesCaptureContractTest
 {
    private static final ObjectMapper JSON = new ObjectMapper();
+
+
+
+   /***************************************************************************
+    ** Compare the advertised extension with the contract distributed to clients.
+    ***************************************************************************/
+   @Test
+   void committedContractMatchesRegisteredSpecs() throws Exception
+   {
+      QInstance instance = new QInstance();
+      MobileRecordFilesContract.register(instance);
+      var extension = MiddlewareSpecExtensionsMetaData.of(instance).getExtensions().get("mobile-record-files");
+      String generated = UiApiContract.generateExtensionYaml(new MiddlewareVersionV1(), extension);
+      Path contract = Path.of("src/main/resources/openapi/qqq-v1/mobile-record-files.yaml");
+      if(Boolean.getBoolean("mobile.openapi.update"))
+      {
+         Files.createDirectories(contract.getParent());
+         Files.writeString(contract, generated);
+      }
+      assertEquals(Files.readString(contract).replace("\r\n", "\n"), generated.replace("\r\n", "\n"));
+   }
 
 
 

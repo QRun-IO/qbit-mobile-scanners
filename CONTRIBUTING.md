@@ -24,3 +24,8 @@ Follow the existing Kingsrook Java style: three-space indentation, Allman braces
 Retain the online-only contract and acknowledge scans only after persistence succeeds. Add meaningful regression coverage for permission, device identity, retry, schema or protocol changes. Keep device tokens out of process values, logs and fixtures. Use generated examples instead of production barcodes or identities.
 
 The [CI and release guide](docs/CI-CD.md) explains the shared CircleCI profile and publication enablement. Report vulnerabilities privately through [SECURITY.md](SECURITY.md), and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Submitting changes for QQQ 4.3
+
+Use Conventional Commits. Sign your commits and add a Developer Certificate of Origin (DCO)
+sign-off with `git commit -S -s` if you can [certify your contribution](https://developercertificate.org/).

@@ -2,6 +2,12 @@
 
 Current as of **2026-11-05**. Open work is in [TODO](TODO.md), release gates in [production readiness](PRODUCTION-READINESS.md), and prior evidence in [history](history/README.md).
 
+## Local candidate, 2026-12-17
+
+The staged Gitea workflows passed local linting. The build requests only the package token. The security checks still need a connected run.
+
+The local QQQ 4.3 build uses Mobile Scanners `0.6.0-RC.1` and Record Files `0.5.0-RC.1`. The integration now ships the version 1.0.0 [photo capture contract](../integrations/record-files/src/main/resources/openapi/qqq-v1/mobile-record-files.yaml). Its test compares the generated extension with the packaged YAML. Regenerate intentionally with `./mvnw -pl integrations/record-files -Dtest=RecordFilesCaptureContractTest -Dmobile.openapi.update=true test` after installing the base module locally.
+
 ## Source and publication
 
 GS1-128 duplication, including barcode and printed HRI, is merged through [PR 15](https://git.kof22.com/QRun-IO/qbit-mobile-scanners/pulls/15), commit `f9b0eb2`, and included in the [Forge source prerelease](https://git.kof22.com/QRun-IO/qbit-mobile-scanners/releases/tag/echo-gs1-source-20261104). This is source publication, not a published Echo Maven dependency. PRs 17 and 18 add publication metadata, the frozen contract baseline and recovery guidance; those changes are retained in this feature branch.

@@ -2,6 +2,12 @@
 
 **Status (2026-11-05): not released as production 1.0.** The local demo works and is accepted by the operator; the gates below decide whether the project can be called production-ready. This is a checklist, not a score. The detailed evidence ledger, with per-gate tables and the architecture review findings A1–A11, is archived in [history](history/PRODUCTION-READINESS-through-2026-11-04.md); present status is in [session state](SESSION-STATE.md).
 
+## Local candidate, 2026-12-17
+
+The staged security workflow still needs a successful Gitea run before release.
+
+The QQQ 4.3 branch verifies the scanner and its Record Files contract locally. The basic demo HTTP suite passed eight tests. Echo, Android and physical scanner acceptance for these versions remain open. Publication stays disabled.
+
 ## Delivered and verified
 
 | Area | Evidence (see session state for revisions and counts) |

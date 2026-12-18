@@ -2,6 +2,11 @@
 
 Open work only, as of **2026-11-05**. Present status is in [session state](SESSION-STATE.md); release gates are in [production readiness](PRODUCTION-READINESS.md). The earlier ledger, including every completed item, is archived in [history](history/TODO-through-2026-11-04.md).
 
+## Local candidate, 2026-12-17
+
+- [ ] Verify the pinned security workflow on Gitea and confirm Maven can read the candidate packages with only the package token.
+- [ ] Run the connected Echo and device checks for the QQQ 4.3 candidates when the complete dependency set is available. Preserve the previous hardware evidence under its original versions.
+
 ## Needs an owner outside this repository
 
 - [ ] **Public document/files/scripting artifacts.** The document owner publishes a coherent set (Generation, its Printing and Record Files bridges including copies support, Record Files, Scripting) as public Maven artifacts. Until then the Echo modules and the optional Record Files integration build against qualified owner inputs and only `qqq.version` and `printing.version` resolve publicly. The owner's packaging is in progress; no completed version is known, so do not invent coordinates or change POMs ahead of it.

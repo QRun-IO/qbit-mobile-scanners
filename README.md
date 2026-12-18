@@ -12,19 +12,23 @@ Gitea is the primary forge for source, reviews and checks. GitHub is a shadow/ar
 - Android host: [git.kof22.com/QRun-IO/qqq-android](https://git.kof22.com/QRun-IO/qqq-android) (`scanner-host` module). Its reviews 8 and 10 are merged into `main`.
 - Current status: [session state](docs/SESSION-STATE.md), [TODO](docs/TODO.md), [production readiness](docs/PRODUCTION-READINESS.md). Older logs are in [history](docs/history/README.md).
 
+> Local QQQ 4.3 candidate `0.6.0-RC.1` uses Java 21, `qbit-build-parent:3.0.0-RC.1` and QQQ `4.3.0-RC.1`. Stage these artifacts locally. The pinned Gitea workflow verifies with `publish: false`.
+
+Stage Collaboration `1.2.0-RC.7` and Record Files `0.5.0-RC.1` including its test JAR. Run `./mvnw clean install` followed by `./mvnw -f demo/pom.xml verify`. Echo, native Android and physical scanners have separate checks.
+
 ## Current versions
 
 | Component | Version |
 | --- | --- |
 | Java / Maven | 21 / wrapper-pinned 3.9.9 |
-| QQQ | `4.1.0-RC.21` (public) |
+| QQQ | `4.3.0-RC.1` (local) |
 | QQQ semantic UI/UX API | 1.10 |
 | `mobile-scanners` extension | 1.5 |
 | `printing` extension (Echo) | 2.3, released Printing `1.0.0` |
 | `mobile-record-files` vocabulary | 1.0 |
 | Development snapshot | `0.1.0-20261103.233448-3645` (Central; development only) |
 
-The 198-test cohort for this set passes with Checkstyle (scanner 53, demo 8, mobile Record Files 18, Printing bridge 16, Echo 68, Echo demo 35). The document, Record Files and Scripting owner artifacts used by Echo are not yet public; see [session state](docs/SESSION-STATE.md).
+The previous 198-test cohort passed with Checkstyle (scanner 53, demo 8, mobile Record Files 18, Printing bridge 16, Echo 68, Echo demo 35). The document, Record Files and Scripting owner artifacts used by Echo are not yet public; see [session state](docs/SESSION-STATE.md).
 
 ## Quick start
 
@@ -89,3 +93,12 @@ Each physical scan gets a new event UUID. A retry reuses that UUID and returns t
 ## Contributing and CI
 
 Development pull requests target `develop`; `main` is reserved for reviewed releases. All Maven publication switches other than development snapshots stay disabled, and creating a repository or pushing a branch is not permission to publish. The CircleCI and GitHub workflow files describe the retained legacy shared QBit pipeline; [CI and release operation](docs/CI-CD.md) explains how to run the same checks locally, and the local demo does not depend on that pipeline. See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md) and the [code of conduct](CODE_OF_CONDUCT.md). Licensed under [Apache 2.0](LICENSE).
+
+## Build, install and use the QQQ 4.3 candidate
+
+Use Java 21. Make sure Maven can resolve QQQ 4.3.0-RC.1, qbit-build-parent 3.0.0-RC.1 and any required sibling QBits.
+Run `bash ./mvnw -B install` from the repository root to test and install the candidate locally.
+Add `com.kingsrook.qbits:qbit-mobile-scanners:0.6.0-RC.1` to a test application. The entry point is `com.kingsrook.qbits.mobilescanners.MobileScannersQBitProducer`.
+
+The release target is the Product tier of KofTwentyTwo standards 1.2.1. Certification is pending.
+See [contribution guidelines](CONTRIBUTING.md) and [security reporting and support](SECURITY.md).
