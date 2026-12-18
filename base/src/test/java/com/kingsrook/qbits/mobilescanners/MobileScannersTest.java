@@ -186,6 +186,8 @@ class MobileScannersTest
       instance.registerAuthenticationProvider(AuthScope.instanceDefault(), new QAuthenticationMetaData().withName("test").withType(QAuthenticationType.MOCK));
       instance.addBackend(backendMetaData());
       new MobileScannersQBitProducer().withConfig(new MobileScannersQBitConfig().withBackendName("db")).produce(instance, "mobile");
+      assertEquals(System.getProperty("qbit.artifactVersion"),
+         instance.getQBits().values().stream().filter(bit -> "qbit-mobile-scanners".equals(bit.getArtifactId())).findFirst().orElseThrow().getVersion());
       for(var table : instance.getTables().values())
       {
          table.setBackendDetails(new RDBMSTableBackendDetails().withTableName(table.getName()));

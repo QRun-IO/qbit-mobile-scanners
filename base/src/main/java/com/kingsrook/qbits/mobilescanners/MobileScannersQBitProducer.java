@@ -7,6 +7,8 @@ package com.kingsrook.qbits.mobilescanners;
 
 
 import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
 import com.kingsrook.qqq.backend.core.actions.customizers.TableCustomizers;
 import com.kingsrook.qqq.backend.core.exceptions.QException;
 import com.kingsrook.qqq.backend.core.model.metadata.QInstance;
@@ -36,6 +38,8 @@ import com.kingsrook.qqq.backend.core.model.metadata.tables.UniqueKey;
  *******************************************************************************/
 public class MobileScannersQBitProducer implements QBitProducer
 {
+   private static final String VERSION = ResourceBundle.getBundle("com.kingsrook.qbits.mobilescanners.artifact", Locale.ROOT).getString("version");
+
    public static final String DEVICE = "mobileDevice";
    public static final String CREDENTIAL = "mobileDeviceCredential";
    public static final String SCAN = "mobileScan";
@@ -76,7 +80,7 @@ public class MobileScannersQBitProducer implements QBitProducer
       }
       config.validate(instance);
       instance.addQBit(new QBitMetaData().withGroupId("com.kingsrook.qbits").withArtifactId("qbit-mobile-scanners")
-         .withVersion("0.1.0-SNAPSHOT").withNamespace(namespace).withConfig(config));
+         .withVersion(VERSION).withNamespace(namespace).withConfig(config));
       MobileScannersUiApi.register(instance);
       QTableMetaData device = table(DEVICE, "Mobile Devices", 36);
       for(String field : List.of("installationId", "displayName", "manufacturer", "model", "osVersion", "appVersion", "status", "enrolledBy", "approvedBy"))
