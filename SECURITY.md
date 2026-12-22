@@ -15,3 +15,16 @@ Report suspected vulnerabilities privately to **security@qrun.io**. Include the 
 Use HTTPS for deployed servers and an appropriate production identity provider, database, backup and secret-management configuration. The loopback H2 demo and its sample accounts are for local development. Clearing app data or losing enrollment credentials requires fresh enrollment and administrator approval.
 
 Keep dependency updates and security checks enabled. Physical TC22 acceptance, production authentication configuration and a deployment review are still required before a production rollout.
+
+## Report a vulnerability privately
+
+Email security@qrun.io with the affected version or commit, the impact and a reproduction using synthetic data.
+Keep credentials, customer data and vulnerability details out of public issues.
+The QQQ security team targets an initial response within 24 hours and assessment within 3 business days.
+
+## Supported versions for QQQ 4.3
+
+The 4.3 candidates are for testing. After general availability, the planned 12-month support period
+for the QQQ 4.3.x line runs through December 2027. The `release/4.3` branch will receive bug fixes
+and security patches, including CVE fixes, without breaking changes. Report the component version
+alongside the QQQ version because they are versioned independently.

@@ -7,13 +7,24 @@
    <properties>
       <maven.compiler.release>21</maven.compiler.release>
       <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-      <qqq.version>4.1.0-RC.20</qqq.version>
+      <qqq.version>4.3.0-RC.1</qqq.version>
    </properties>
+   <dependencyManagement>
+      <dependencies>
+         <dependency>
+            <groupId>com.kingsrook.qqq</groupId>
+            <artifactId>qqq-bom-pom</artifactId>
+            <version>${qqq.version}</version>
+            <type>pom</type>
+            <scope>import</scope>
+         </dependency>
+      </dependencies>
+   </dependencyManagement>
    <dependencies>
       <dependency>
          <groupId>com.kingsrook.qbits</groupId>
          <artifactId>qbit-mobile-scanners</artifactId>
-         <version>0.1.0-SNAPSHOT</version>
+         <version>0.6.0-RC.1</version>
       </dependency>
       <dependency>
          <groupId>com.kingsrook.qqq</groupId>
@@ -23,7 +34,7 @@
       <dependency>
          <groupId>com.kingsrook.qqq</groupId>
          <artifactId>qqq-frontend-next</artifactId>
-         <version>1.0.0-RC.35</version>
+         <version>1.0.0-RC.38</version>
       </dependency>
       <dependency>
          <groupId>com.h2database</groupId>
@@ -32,8 +43,7 @@
       </dependency>
       <dependency>
          <groupId>org.junit.jupiter</groupId>
-         <artifactId>junit-jupiter</artifactId>
-         <version>5.11.4</version>
+         <artifactId>junit-jupiter-engine</artifactId>
          <scope>test</scope>
       </dependency>
    </dependencies>
@@ -68,7 +78,7 @@
          <plugin>
             <groupId>org.apache.maven.plugins</groupId>
             <artifactId>maven-surefire-plugin</artifactId>
-            <version>3.5.2</version>
+            <version>3.5.6</version>
             <configuration>
                <systemPropertyVariables>
                   <qqq.logger.logSessionId.disabled>true</qqq.logger.logSessionId.disabled>

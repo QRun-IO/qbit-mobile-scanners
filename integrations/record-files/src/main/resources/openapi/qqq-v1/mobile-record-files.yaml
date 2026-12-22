@@ -1,0 +1,222 @@
+components:
+  schemas:
+    BasicErrorResponseV1:
+      description: "The error body of every UI API operation (core and extensions)."
+      properties:
+        error:
+          description: "The error message (the same as message; kept for clients of\
+            \ UI API 1.0 to 1.5)."
+          type: "string"
+        code:
+          description: "A stable, machine-readable code. Well-known values: BAD_REQUEST\
+            \ (400), UNAUTHENTICATED (401),\nPERMISSION_DENIED (403), NOT_FOUND (404),\
+            \ CONFLICT (409), RATE_LIMITED (429), INTERNAL_ERROR (500),\nERROR (other).\
+            \ Extensions may add codes; treat an unknown code by the HTTP status.\
+            \ Since 1.6.0."
+          type: "string"
+        message:
+          description: "A message to show the user. Since 1.6.0."
+          type: "string"
+        fieldErrors:
+          description: "Errors about particular request fields, when known. Since\
+            \ 1.6.0."
+          items:
+            properties:
+              field:
+                description: "The field (or parameter) name."
+                type: "string"
+              message:
+                description: "The error about that field."
+                type: "string"
+              code:
+                description: "An optional machine-readable code, e.g. REQUIRED, TOO_LONG,\
+                  \ PATTERN."
+                type: "string"
+            type: "object"
+          type: "array"
+        traceId:
+          description: "Identifies this request in the server logs (also the X-QQQ-Trace-Id\
+            \ response header); quote it when reporting a problem. Since 1.6.0."
+          type: "string"
+      type: "object"
+    MobileRecordFilesCaptureBlockV1:
+      properties:
+        blockId:
+          maxLength: 200
+          minLength: 1
+          pattern: "\\S"
+          type: "string"
+        blockType:
+          enum:
+          - "RECORD_FILES_CAPTURE"
+          type: "string"
+        values:
+          $ref: "#/components/schemas/MobileRecordFilesCaptureValuesV1"
+      required:
+      - "blockId"
+      - "blockType"
+      - "values"
+      type: "object"
+    MobileRecordFilesCaptureParentV1:
+      properties:
+        recordId:
+          description: "Opaque server-selected record ID; never coerce to a number."
+          maxLength: 255
+          minLength: 1
+          pattern: "\\S"
+          type: "string"
+        tableName:
+          maxLength: 255
+          minLength: 1
+          pattern: "\\S"
+          type: "string"
+      required:
+      - "tableName"
+      - "recordId"
+      type: "object"
+    MobileRecordFilesCaptureValuesV1:
+      properties:
+        instructions:
+          maxLength: 2000
+          type: "string"
+        parent:
+          $ref: "#/components/schemas/MobileRecordFilesCaptureParentV1"
+        title:
+          maxLength: 200
+          type: "string"
+      required:
+      - "parent"
+      type: "object"
+    MobileRecordFilesCaptureWidgetV1:
+      properties:
+        blockType:
+          enum:
+          - "COMPOSITE"
+          type: "string"
+        subBlocks:
+          items:
+            $ref: "#/components/schemas/MobileRecordFilesCaptureBlockV1"
+          type: "array"
+        type:
+          enum:
+          - "composite"
+          type: "string"
+      required:
+      - "type"
+      - "blockType"
+      - "subBlocks"
+      type: "object"
+    MobileRecordFilesContractV1:
+      properties:
+        blockType:
+          enum:
+          - "RECORD_FILES_CAPTURE"
+          type: "string"
+        version:
+          enum:
+          - "1.0.0"
+          type: "string"
+        widgetType:
+          enum:
+          - "composite"
+          type: "string"
+      required:
+      - "version"
+      - "blockType"
+      - "widgetType"
+      type: "object"
+  securitySchemes:
+    sessionUuidCookie:
+      description: "The session cookie set by POST /qqq/v1/manageSession (web clients)."
+      in: "cookie"
+      name: "sessionUUID"
+      type: "apiKey"
+    bearerAuth:
+      bearerFormat: "JWT or session UUID"
+      description: "`Authorization: Bearer <token>`, where the token is either\n-\
+        \ an OAuth2 access token (a signed JWT) issued by the app's identity provider\
+        \ to the app's client,\n  or to its native client (`values.nativeClientId`\
+        \ in GET /qqq/v1/metaData/authentication), for\n  example from the device-authorization\
+        \ grant or auth-code + PKCE. It is verified against the\n  provider's keys\
+        \ (issuer, audience, expiry, signature) and gives the same user and permissions\n\
+        \  as signing in on the web. When it expires (401), refresh it at the provider\
+        \ and retry; or\n- a session UUID returned by POST /qqq/v1/manageSession,\
+        \ which the server keeps refreshed."
+      scheme: "bearer"
+      type: "http"
+    oauth2:
+      description: "The app's OAuth2 / OpenID Connect provider. The real endpoints\
+        \ come from the provider's discovery\ndocument: `{values.baseUrl}.well-known/openid-configuration`,\
+        \ with values from\nGET /qqq/v1/metaData/authentication. Native clients use\
+        \ `values.nativeClientId` (a public client)\nwith auth-code + PKCE (loopback\
+        \ or custom-scheme redirect URI registered at the provider) or the\ndevice-authorization\
+        \ grant (`device_authorization_endpoint`, RFC 8628), then send the access\
+        \ token\nas `Authorization: Bearer`."
+      flows:
+        authorizationCode:
+          authorizationUrl: "/authorize"
+          scopes:
+            email: "Email address"
+            offline_access: "A refresh token, to renew the access token without signing\
+              \ in again"
+            openid: "OpenID Connect sign-in"
+            profile: "Name, username and groups (permissions come from the groups)"
+          tokenUrl: "/token"
+      type: "oauth2"
+info:
+  contact:
+    email: "contact@kingsrook.com"
+  description: "Native RECORD_FILES_CAPTURE widget vocabulary; record-files independently\
+    \ authorizes ingestion."
+  title: "QQQ Middleware API extension: mobile-record-files"
+  version: "1.0.0"
+openapi: "3.0.3"
+paths:
+  /qqq/v1/qbit/mobile-record-files/contract:
+    get:
+      description: "Public static vocabulary only. No parent reference or upload authority\
+        \ is disclosed. Clients must separately verify record-files capabilities for\
+        \ the widget's server-selected parent."
+      operationId: "mobileRecordFilesContract"
+      responses:
+        200:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MobileRecordFilesContractV1"
+          description: "Successful Response"
+        400:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BasicErrorResponseV1"
+          description: "Bad request: a parameter or the body is invalid (code BAD_REQUEST);\
+            \ fieldErrors may name the fields."
+        404:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BasicErrorResponseV1"
+          description: "Not found, or not visible to this user (code NOT_FOUND)."
+        409:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BasicErrorResponseV1"
+          description: "Conflict with the current state, e.g. an edit conflict or\
+            \ an invalid transition (code CONFLICT)."
+        429:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BasicErrorResponseV1"
+          description: "Too many requests (code RATE_LIMITED); retry later."
+      summary: "Discover native record photo widget semantics"
+      tags:
+      - "mobile-record-files"
+servers:
+- description: "The QQQ server that serves this document (paths include /qqq/v1)."
+  url: "/"
+tags:
+- description: "Operations of the mobile-record-files extension."
+  name: "mobile-record-files"
