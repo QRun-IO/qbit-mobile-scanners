@@ -4,7 +4,7 @@
    <modelVersion>4.0.0</modelVersion>
    <groupId>com.kingsrook.examples</groupId>
    <artifactId>qqq-echo</artifactId>
-   <version>0.1.0-SNAPSHOT</version>
+   <version>0.6.0</version>
    <name>QQQ Echo scanner example</name>
    <licenses>
       <license>
@@ -17,7 +17,7 @@
       <maven.compiler.release>21</maven.compiler.release>
       <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
       <qqq.version>4.1.0-RC.40</qqq.version>
-      <mobile.version>0.1.0-SNAPSHOT</mobile.version>
+      <mobile.version>0.6.0</mobile.version>
       <!-- Echo's copies per scan needs a Generation build with the print-copies change (appended copies on
            DocumentGenerationService.Request and GenerationPorts.PrintRequest, supportsCopies on the printing bridge,
            migration 20261102-print-copies-h2.sql). Printing 1.0.0 is released and qualified; only the Generation

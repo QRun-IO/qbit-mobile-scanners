@@ -4,7 +4,7 @@
    <modelVersion>4.0.0</modelVersion>
    <groupId>com.kingsrook.examples</groupId>
    <artifactId>qqq-echo-demo</artifactId>
-   <version>0.1.0-SNAPSHOT</version>
+   <version>0.6.0</version>
    <name>QQQ Echo runnable local demo</name>
    <licenses>
       <license>
@@ -17,13 +17,13 @@
       <maven.compiler.release>21</maven.compiler.release>
       <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
       <qqq.version>4.1.0-RC.40</qqq.version>
-      <mobile.version>0.1.0-SNAPSHOT</mobile.version>
-      <echo.version>0.1.0-SNAPSHOT</echo.version>
+      <mobile.version>0.6.0</mobile.version>
+      <echo.version>0.6.0</echo.version>
       <generation.version>1.1.0-RC.1</generation.version>
       <renderer.version>${generation.version}</renderer.version>
       <printing.version>1.2.0-RC.7</printing.version>
       <recordfiles.version>0.4.0-RC.3</recordfiles.version>
-      <mobilerecordfiles.version>0.1.0-SNAPSHOT</mobilerecordfiles.version>
+      <mobilerecordfiles.version>0.6.0</mobilerecordfiles.version>
       <collaboration.version>1.2.0-RC.6</collaboration.version>
    </properties>
    <dependencyManagement><dependencies>
