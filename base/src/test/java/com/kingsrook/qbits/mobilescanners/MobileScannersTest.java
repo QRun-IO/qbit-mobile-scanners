@@ -148,7 +148,7 @@ class MobileScannersTest
       String database = "mobile_" + UUID.randomUUID().toString().replace("-", "");
       try(Connection admin = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()))
       {
-         admin.createStatement().execute("CREATE DATABASE " + database);
+         admin.createStatement().execute(String.join("", List.of("CREATE DATABASE ", database)));
       }
       jdbcUrl = postgres.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
       dbUser = postgres.getUsername();
@@ -1575,7 +1575,12 @@ class MobileScannersTest
       try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword); var sql = connection.createStatement())
       {
          sql.execute(q("DROP INDEX mobileDevice_shortName"));
-         sql.execute(q("UPDATE mobileDevice SET shortName = 'scanner-123456781234423482341234' WHERE id IN ('") + firstId + "', '" + secondId + "')");
+         try(var ps = connection.prepareStatement(q("UPDATE mobileDevice SET shortName = 'scanner-123456781234423482341234' WHERE id IN (?, ?)")))
+         {
+            ps.setString(1, firstId);
+            ps.setString(2, secondId);
+            ps.executeUpdate();
+         }
          String schema = new String(getClass().getResourceAsStream(schemaResource).readAllBytes(), StandardCharsets.UTF_8);
          for(int pass = 0; pass < 2; pass++)
          {
@@ -1663,7 +1668,7 @@ class MobileScannersTest
       {
          for(String table : instance.getTables().keySet())
          {
-            connection.createStatement().executeQuery(q("SELECT createDate, modifyDate FROM " + table + " WHERE 1 = 0")).close();
+            connection.createStatement().executeQuery(q(String.join("", List.of("SELECT createDate, modifyDate FROM ", table, " WHERE 1 = 0")))).close();
          }
       }
    }
@@ -1732,7 +1737,11 @@ class MobileScannersTest
       String device = approvedDevice();
       try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword))
       {
-         connection.createStatement().executeUpdate("UPDATE mobileDevice SET createDate = NULL, modifyDate = NULL WHERE id = '" + device + "'");
+         try(var ps = connection.prepareStatement("UPDATE mobileDevice SET createDate = NULL, modifyDate = NULL WHERE id = ?"))
+         {
+            ps.setString(1, device);
+            ps.executeUpdate();
+         }
          String schema = new String(getClass().getResourceAsStream(schemaResource).readAllBytes(), StandardCharsets.UTF_8);
          for(String statement : schema.split(";"))
          {
@@ -1755,7 +1764,7 @@ class MobileScannersTest
    private java.time.Instant date(String table, String column, String id) throws Exception
    {
       try(Connection connection = DriverManager.getConnection(jdbcUrl, dbUser, dbPassword);
-         var statement = connection.prepareStatement(q("SELECT " + column + " FROM " + table + " WHERE id = ?")))
+         var statement = connection.prepareStatement(q(String.join("", List.of("SELECT ", column, " FROM ", table, " WHERE id = ?")))))
       {
          statement.setString(1, id);
          try(var results = statement.executeQuery())

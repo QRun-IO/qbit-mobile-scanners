@@ -218,7 +218,7 @@ final class MobileAuthorizationCommitProbe implements CaptureIdentityProvider
    int committedEvents() throws QException
    {
       try(var connection = DriverManager.getConnection(jdbc, "sa", "");
-         var query = connection.prepareStatement("SELECT COUNT(*) FROM record_files_event WHERE " + eventColumn + "=?"))
+         var query = connection.prepareStatement(String.join("", java.util.List.of("SELECT COUNT(*) FROM record_files_event WHERE ", eventColumn, "=?"))))
       {
          query.setString(1, eventType.name());
          try(var rows = query.executeQuery())

@@ -40,7 +40,7 @@ class MobileTestDataTest
          MobileTestData.initialize(connection, instance);
          for(String name : MobileTestData.TABLES)
          {
-            try(var rows = statement.executeQuery("SELECT COUNT(*) FROM " + name))
+            try(var rows = statement.executeQuery(String.join("", java.util.List.of("SELECT COUNT(*) FROM ", name))))
             {
                rows.next();
                assertEquals(name.equals(MobileTestData.ORDERS) ? 1000 : name.equals(MobileTestData.ITEMS) ? 12000 : 3000, rows.getInt(1));

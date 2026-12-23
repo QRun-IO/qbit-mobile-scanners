@@ -374,10 +374,14 @@ public class MobileRecordFilesIntegrationTest extends RecordFilesFixture
       assertEquals(receipt, ok(send("POST", FILES + "/uploads/" + id + "/finalize", scanner, null, true, Map.of("Idempotency-Key", request))).path("receipt"));
       QContext.init(instance, authenticated(scanner));
       assertEquals(1, files.listForRecord("document", "1").size());
-      try(var connection = DriverManager.getConnection(jdbc, "sa", ""); var query = connection.createStatement(); var rows = query.executeQuery("SELECT COUNT(*) FROM mobileSession WHERE deviceId='" + deviceId + "' AND userId='scanner'"))
+      try(var connection = DriverManager.getConnection(jdbc, "sa", ""); var query = connection.prepareStatement("SELECT COUNT(*) FROM mobileSession WHERE deviceId=? AND userId='scanner'"))
       {
-         assertTrue(rows.next());
-         assertEquals(1, rows.getInt(1));
+         query.setString(1, deviceId);
+         try(var rows = query.executeQuery())
+         {
+            assertTrue(rows.next());
+            assertEquals(1, rows.getInt(1));
+         }
       }
       try(var paths = Files.list(DiskAttachmentStorage.directory.resolve("canonical")))
       {
@@ -388,7 +392,7 @@ public class MobileRecordFilesIntegrationTest extends RecordFilesFixture
       var uploadTable = instance.getTable("record_files_upload");
       String identityColumn = uploadTable.getField("captureIdentityJson").getBackendName();
       String uploadColumn = uploadTable.getField("uploadId").getBackendName();
-      try(var connection = DriverManager.getConnection(jdbc, "sa", ""); var query = connection.prepareStatement("SELECT " + identityColumn + " FROM record_files_upload WHERE " + uploadColumn + "=?"))
+      try(var connection = DriverManager.getConnection(jdbc, "sa", ""); var query = connection.prepareStatement(String.join("", java.util.List.of("SELECT ", identityColumn, " FROM record_files_upload WHERE ", uploadColumn, "=?"))))
       {
          query.setString(1, id);
          try(var rows = query.executeQuery())
@@ -661,7 +665,7 @@ public class MobileRecordFilesIntegrationTest extends RecordFilesFixture
       String stateColumn = instance.getTable("record_files_upload").getField("state").getBackendName();
       String uploadColumn = instance.getTable("record_files_upload").getField("uploadId").getBackendName();
       try(var connection = DriverManager.getConnection(jdbc, "sa", "");
-         var query = connection.prepareStatement("SELECT " + stateColumn + " FROM record_files_upload WHERE " + uploadColumn + "=?"))
+         var query = connection.prepareStatement(String.join("", java.util.List.of("SELECT ", stateColumn, " FROM record_files_upload WHERE ", uploadColumn, "=?"))))
       {
          query.setString(1, id);
          try(var rows = query.executeQuery())

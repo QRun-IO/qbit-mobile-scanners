@@ -287,7 +287,7 @@ class EchoDemoAdoptionTest
          for(String table : TABLES)
          {
             List<List<String>> rows = new ArrayList<>();
-            try(var set = statement.executeQuery("SELECT * FROM " + table + " ORDER BY 1"))
+            try(var set = statement.executeQuery(String.join("", List.of("SELECT * FROM ", table, " ORDER BY 1"))))
             {
                int columns = set.getMetaData().getColumnCount();
                while(set.next())

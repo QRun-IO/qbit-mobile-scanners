@@ -316,7 +316,10 @@ class EchoDemoCopiesMigrationTest
     ***************************************************************************/
    private static List<String> row(Statement statement, String tag) throws Exception
    {
-      try(var set = statement.executeQuery("SELECT * FROM " + REQUEST_TABLE + " WHERE operation_id='" + operationId(tag) + "'"))
+      try(var ps = statement.getConnection().prepareStatement("SELECT * FROM " + REQUEST_TABLE + " WHERE operation_id=?"))
+      {
+         ps.setString(1, operationId(tag));
+         try(var set = ps.executeQuery())
       {
          assertTrue(set.next(), "The tagged fixture row is missing.");
          List<String> result = new ArrayList<>();
@@ -324,8 +327,9 @@ class EchoDemoCopiesMigrationTest
          {
             result.add(set.getString(column));
          }
-         assertTrue(!set.next(), "The tagged fixture row is not unique.");
-         return result;
+            assertTrue(!set.next(), "The tagged fixture row is not unique.");
+            return result;
+         }
       }
    }
 

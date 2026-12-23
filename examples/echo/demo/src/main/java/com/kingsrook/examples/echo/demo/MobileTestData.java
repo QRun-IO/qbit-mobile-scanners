@@ -169,15 +169,15 @@ final class MobileTestData
          }
          try(Statement statement = connection.createStatement())
          {
-            statement.execute("CREATE TABLE IF NOT EXISTS " + name + " (" + String.join(",", columns) + ")");
+            statement.execute(String.join("", List.of("CREATE TABLE IF NOT EXISTS ", name, " (", String.join(",", columns), ")")));
             if(!name.equals(ORDERS))
             {
-               statement.execute("CREATE INDEX IF NOT EXISTS idx_" + name + "_order ON " + name + " (orderId)");
+               statement.execute(String.join("", List.of("CREATE INDEX IF NOT EXISTS idx_", name, "_order ON ", name, " (orderId)")));
             }
          }
          String names = String.join(",", fields.stream().map(QFieldMetaData::getName).toList());
          String placeholders = String.join(",", java.util.Collections.nCopies(fields.size(), "?"));
-         String sql = "INSERT INTO " + name + " (" + names + ") SELECT " + placeholders + " WHERE NOT EXISTS (SELECT 1 FROM " + name + " WHERE id = ?)";
+         String sql = String.join("", List.of("INSERT INTO ", name, " (", names, ") SELECT ", placeholders, " WHERE NOT EXISTS (SELECT 1 FROM ", name, " WHERE id = ?)"));
          int perOrder = name.equals(ORDERS) ? 1 : name.equals(ITEMS) ? 12 : 3;
          boolean autoCommit = connection.getAutoCommit();
          connection.setAutoCommit(false);

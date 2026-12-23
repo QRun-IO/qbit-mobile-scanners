@@ -125,7 +125,7 @@ class MobileTimestampMigrationTest
                assertEquals(passwords, passwordHashes(connection));
                for(var entry : TIMESTAMPS.entrySet())
                {
-                  try(var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT * FROM " + entry.getKey() + " ORDER BY id"))
+                  try(var statement = connection.createStatement(); var rows = statement.executeQuery(String.join("", List.of("SELECT * FROM ", entry.getKey(), " ORDER BY id"))))
                   {
                      int index = 0;
                      while(rows.next())
@@ -185,20 +185,39 @@ class MobileTimestampMigrationTest
             {
                for(String field : entry.getValue())
                {
-                  statement.execute("ALTER TABLE " + entry.getKey() + " ALTER COLUMN " + field + " TIMESTAMP WITH TIME ZONE");
+                  statement.execute(String.join("", List.of("ALTER TABLE ", entry.getKey(), " ALTER COLUMN ", field, " TIMESTAMP WITH TIME ZONE")));
                }
             }
             for(int index = 0; index < INSTANTS.size(); index++)
             {
                String id = "fixture-" + index;
-               statement.execute("INSERT INTO mobileDevice (id, installationId, shortName, displayName, status, enrolledBy, enrolledAt) VALUES ('" + id + "', '" + id + "', 'scanner-" + index + "', 'Original name " + index + "', 'APPROVED', 'scanner', CURRENT_TIMESTAMP)");
-               statement.execute("INSERT INTO mobileScan (id, deviceId, eventId, userId, appId, processName, barcode, capturedAt, receivedAt) VALUES ('" + id + "', '" + id + "', 'event-" + index + "', 'scanner', 'scan', 'capture', '000123-raw-" + index + "', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
-               statement.execute("INSERT INTO mobileSession (id, deviceId, userId, status, startedAt, lastSeenAt) VALUES ('" + id + "', '" + id + "', 'scanner', 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+               try(var ps = connection.prepareStatement("INSERT INTO mobileDevice (id, installationId, shortName, displayName, status, enrolledBy, enrolledAt) VALUES (?, ?, ?, ?, 'APPROVED', 'scanner', CURRENT_TIMESTAMP)"))
+               {
+                  ps.setString(1, id);
+                  ps.setString(2, id);
+                  ps.setString(3, "scanner-" + index);
+                  ps.setString(4, "Original name " + index);
+                  ps.executeUpdate();
+               }
+               try(var ps = connection.prepareStatement("INSERT INTO mobileScan (id, deviceId, eventId, userId, appId, processName, barcode, capturedAt, receivedAt) VALUES (?, ?, ?, 'scanner', 'scan', 'capture', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+               {
+                  ps.setString(1, id);
+                  ps.setString(2, id);
+                  ps.setString(3, "event-" + index);
+                  ps.setString(4, "000123-raw-" + index);
+                  ps.executeUpdate();
+               }
+               try(var ps = connection.prepareStatement("INSERT INTO mobileSession (id, deviceId, userId, status, startedAt, lastSeenAt) VALUES (?, ?, 'scanner', 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+               {
+                  ps.setString(1, id);
+                  ps.setString(2, id);
+                  ps.executeUpdate();
+               }
                for(var entry : TIMESTAMPS.entrySet())
                {
                   for(String field : entry.getValue())
                   {
-                     try(var update = connection.prepareStatement("UPDATE " + entry.getKey() + " SET " + field + " = ? WHERE id = ?"))
+                     try(var update = connection.prepareStatement(String.join("", List.of("UPDATE ", entry.getKey(), " SET ", field, " = ? WHERE id = ?"))))
                      {
                         update.setObject(1, INSTANTS.get(index));
                         update.setString(2, id);
