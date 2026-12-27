@@ -1,30 +1,24 @@
-# QQQ Mobile Scanners
+# qbit-mobile-scanners
 
-This is an application QBit and a separate local demo, using Java 21 and QQQ 4.1.0-RC.20.
-The Android host is maintained in [QRun-IO/qqq-android](https://github.com/QRun-IO/qqq-android).
+Level: Installed by others
 
-## Build and verify
+## Before editing
 
-- Use the checked-in Maven wrapper (3.9.9), not an arbitrary system Maven.
-- From this directory: `./mvnw verify install`, then `./mvnw -f demo/pom.xml verify`.
-- Windows equivalents use `mvnw.cmd`. Checkstyle runs during `validate`; do not disable it or skip tests for a completed change.
-- Root tests cover H2 persistence, permissions, concurrent retries and async identity. Demo tests cover the real native HTTP protocol. Hardware acceptance is separate: `docs/TC22-ACCEPTANCE.md`.
-- Every table-based process must work from a single record's Actions menu and from bulk selection. Cover explicit row selections and select-all/first-N filters with browser E2E tests, including confirmation, persisted changes, visible results, and unaffected unselected rows. Backend-only process tests do not replace these UI tests.
-- Every mobile process needs real native UI-to-server E2E coverage in the Android repository as well as the HTTP contract. Use isolated test accounts, databases and Android application IDs; never reset the user's demo or scanner data to run tests.
+Read [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md) for setup and conventions on this branch.
+Apply the existing project instructions in [AGENT-NOTES.md](AGENT-NOTES.md).
+Edit the notes when project rules change. Keep `CLAUDE.md` as the single `@AGENTS.md` import.
+For vulnerability reports, follow [SECURITY.md](SECURITY.md).
 
-## Implementation conventions
+## Where to work
 
-- Keep ordinary QQQ app/process/widget metadata and existing native API paths. Do not create a second generic mobile-screen framework.
-- All mobile endpoints must be registered in the versioned semantic UI API extension, with discovery, stable operation IDs, typed OpenAPI schemas and compatibility regressions. Keep the Android client channel registered and test real HTTP requests with that channel. Do not add parallel unversioned/custom business routes.
-- Kingsrook Java formatting: three spaces, Allman braces, banner documentation, explicit imports, Apache SPDX headers. `checkstyle/checkstyle.xml` is the enforced authority.
-- Preserve online-only semantics, idempotent event retries and server-derived user/device attribution.
-- Device credentials belong only in scoped HTTP headers and private hashed storage, never process inputs, responses beyond enrollment, fixtures, logs or notes.
-- Require core permission enforcement. Keep raw table writes and credential reads blocked; recheck approval for every scan, including async execution and resumed processes.
-- Schema changes affect the host-owned database. The supplied schema is H2; document migration needs rather than assuming every backend is equivalent.
+Key files and directories include `integrations/`, `demo/`, `e2e/`.
+Check the scanner integration and demo separately. Report any tests requiring physical hardware.
 
-## Repository workflow
+## Checks
 
-- `develop` is the development default; make feature/fix branches and pull requests into it. `main` is reserved for reviewed releases.
-- CircleCI uses the central qbit manifest profile on the managed `0.8` track. Keep the three version declarations identical. Extra demo verification belongs in its dedicated GitHub workflow, not the canonical setup caller.
-- All publication switches start disabled. Creating a repo or pushing a branch is not permission to publish Maven artifacts or cut a release.
-- Preserve unrelated work. Update `docs/SESSION-STATE.md` and `docs/TODO.md` when project state changes. Commit, push, release, deployment and external communication require authorization in the active task.
+Run `./mvnw verify` from the Maven project root.
+Run `git diff --check` and report failed or skipped checks, including any missing prerequisites.
+
+## Differences
+
+Use the Maven wrapper in this branch so local Maven upgrades cannot change the build.
